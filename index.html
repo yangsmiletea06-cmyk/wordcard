@@ -1,0 +1,3651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#4A90D9" id="meta-theme-color">
+  <title>背单词</title>
+  <!-- Tesseract.js：OCR 唯一外部依赖 -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    /* ===== 主题变量 ===== */
+    :root {
+      --bg: #F0F2F5;
+      --card-bg: #FFFFFF;
+      --nav-bg: #FFFFFF;
+      --primary: #4A90D9;
+      --primary-light: #E3F2FD;
+      --text-primary: #1A1A2E;
+      --text-secondary: #7F8C8D;
+      --border-color: #E8E8E8;
+      --red: #E74C3C;
+      --orange: #F39C12;
+      --blue: #3498DB;
+      --green: #27AE60;
+      --input-bg: #F7F8FA;
+      --hover-bg: #F0F2F5;
+    }
+    [data-theme="dark"] {
+      --bg: #0D1117;
+      --card-bg: #161B22;
+      --nav-bg: #161B22;
+      --primary: #58A6FF;
+      --primary-light: #1c2d3f;
+      --text-primary: #E6EDF3;
+      --text-secondary: #8B949E;
+      --border-color: #30363D;
+      --red: #F85149;
+      --orange: #D29922;
+      --blue: #58A6FF;
+      --green: #3FB950;
+      --input-bg: #0D1117;
+      --hover-bg: #21262D;
+    }
+
+    /* ===== 基础样式 ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      -webkit-tap-highlight-color: transparent;
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    /* ===== 页面容器 ===== */
+    .page {
+      display: none;
+      height: calc(100vh - 60px);
+      overflow-y: auto;
+      padding: 16px;
+      padding-bottom: 80px;
+      z-index: 1;
+      position: relative;
+    }
+    #page-home { display: block; }
+
+    /* ===== 底部导航 ===== */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: 60px; background: var(--nav-bg);
+      display: flex; border-top: 1px solid var(--border-color);
+      z-index: 100;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+    .nav-item {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      font-size: 11px; color: var(--text-secondary); cursor: pointer;
+      transition: color 0.2s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .nav-item.active { color: var(--primary); }
+    .nav-item .nav-icon { font-size: 22px; margin-bottom: 2px; }
+
+    /* ===== 按钮 ===== */
+    button:active, .clickable:active { transform: scale(0.95); }
+    button {
+      border: none; cursor: pointer; font-family: inherit;
+      transition: transform 0.1s;
+    }
+
+    /* ===== 卡片 ===== */
+    .card {
+      background: var(--card-bg); border-radius: 12px;
+      padding: 16px; margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    /* ===== 🔊 朗读按钮 ===== */
+    .speak-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border: none;
+      background: var(--primary-light);
+      border-radius: 50%;
+      font-size: 18px;
+      cursor: pointer;
+      margin-left: 8px;
+      vertical-align: middle;
+      transition: transform 0.15s, background 0.15s;
+      flex-shrink: 0;
+    }
+    .speak-btn:active { transform: scale(0.9); }
+    .speak-btn.speaking {
+      background: var(--primary);
+    }
+
+    /* ===== 首页样式 ===== */
+    .greeting-section { margin-bottom: 20px; }
+    .greeting-text {
+      font-size: 24px; font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .greeting-date {
+      font-size: 13px; color: var(--text-secondary);
+    }
+
+    /* 今日概览 */
+    .overview-card { padding: 20px; }
+    .overview-title {
+      font-size: 14px; font-weight: 600;
+      margin-bottom: 16px; color: var(--text-secondary);
+    }
+    .overview-stats {
+      display: flex; justify-content: space-around;
+      margin-bottom: 16px;
+    }
+    .overview-stat {
+      display: flex; flex-direction: column; align-items: center;
+    }
+    .stat-number {
+      font-size: 28px; font-weight: 700; line-height: 1.2;
+    }
+    .stat-number.blue { color: var(--blue); }
+    .stat-number.orange { color: var(--orange); }
+    .stat-number.green { color: var(--green); }
+    .stat-label {
+      font-size: 12px; color: var(--text-secondary); margin-top: 4px;
+    }
+    /* 进度条 */
+    .progress-bar-wrap {
+      width: 100%; height: 8px; background: var(--border-color);
+      border-radius: 4px; overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%; border-radius: 4px;
+      background: linear-gradient(90deg, var(--blue), var(--green));
+      transition: width 0.4s ease;
+    }
+    .progress-text {
+      font-size: 12px; color: var(--text-secondary);
+      margin-top: 6px; text-align: right;
+    }
+
+    /* 开始学习按钮 */
+    .start-btn {
+      width: 100%; padding: 16px; border-radius: 12px;
+      font-size: 17px; font-weight: 600; color: #fff;
+      background: var(--primary);
+      margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    /* 累计统计 */
+    .total-stats { padding: 20px; }
+    .total-stats-title {
+      font-size: 14px; font-weight: 600;
+      margin-bottom: 16px; color: var(--text-secondary);
+    }
+    .total-stats-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .total-stat-item {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 12px; border-radius: 8px;
+      background: var(--hover-bg);
+    }
+    .total-stat-num {
+      font-size: 22px; font-weight: 700; color: var(--primary);
+    }
+    .total-stat-label {
+      font-size: 12px; color: var(--text-secondary); margin-top: 4px;
+    }
+
+    /* ===== 学习页样式 ===== */
+
+    /* 模式选择页 */
+    .study-mode-select {
+      display: flex; flex-direction: column;
+      justify-content: center; align-items: center;
+      min-height: calc(100vh - 60px - 80px);
+      padding: 16px 0;
+    }
+    .study-mode-title {
+      font-size: 22px; font-weight: 700;
+      margin-bottom: 24px; text-align: center;
+    }
+    .study-mode-card {
+      width: 100%; padding: 24px;
+      border-radius: 16px; background: var(--card-bg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 16px; cursor: pointer;
+      transition: transform 0.15s;
+      text-align: left;
+    }
+    .study-mode-card:active { transform: scale(0.98); }
+    .study-mode-emoji {
+      width: 56px; height: 56px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; margin-bottom: 14px;
+    }
+    .study-mode-emoji.blue-bg { background: rgba(52,152,219,0.12); }
+    .study-mode-emoji.orange-bg { background: rgba(243,156,18,0.12); }
+    .study-mode-emoji.red-bg { background: rgba(231,76,60,0.12); }
+    .study-mode-emoji.green-bg { background: rgba(39,174,96,0.12); }
+    [data-theme="dark"] .study-mode-emoji.blue-bg { background: rgba(88,166,255,0.15); }
+    [data-theme="dark"] .study-mode-emoji.orange-bg { background: rgba(210,153,34,0.15); }
+    [data-theme="dark"] .study-mode-emoji.red-bg { background: rgba(248,81,73,0.15); }
+    [data-theme="dark"] .study-mode-emoji.green-bg { background: rgba(63,185,80,0.15); }
+    .study-mode-card-title {
+      font-size: 18px; font-weight: 700; margin-bottom: 6px;
+    }
+    .study-mode-card-desc {
+      font-size: 13px; color: var(--text-secondary); line-height: 1.5;
+    }
+    .study-mode-summary {
+      margin-top: 24px; text-align: center;
+      font-size: 13px; color: var(--text-secondary);
+    }
+
+    /* 已完成状态 */
+    .study-completed-section {
+      text-align: center; padding-top: 20px;
+    }
+    .study-completed-icon {
+      font-size: 48px; margin-bottom: 12px;
+    }
+    .study-completed-title {
+      font-size: 20px; font-weight: 700; margin-bottom: 8px;
+    }
+    .study-completed-stats {
+      font-size: 13px; color: var(--text-secondary); margin-bottom: 16px;
+    }
+    .study-completed-divider {
+      width: 40px; height: 1px; background: var(--border-color);
+      margin: 16px auto;
+    }
+    .study-completed-subtitle {
+      font-size: 15px; font-weight: 600; margin-bottom: 16px; text-align: left;
+    }
+
+    /* 学习进行中 */
+    .study-session-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .study-progress-text {
+      font-size: 14px; font-weight: 600; color: var(--text-secondary);
+    }
+    .study-exit-btn {
+      font-size: 13px; color: var(--text-secondary);
+      background: var(--hover-bg); padding: 6px 14px;
+      border-radius: 8px; cursor: pointer;
+    }
+    .study-progress-bar-wrap {
+      width: 100%; height: 6px; background: var(--border-color);
+      border-radius: 3px; overflow: hidden; margin-bottom: 20px;
+    }
+    .study-progress-bar-fill {
+      height: 100%; border-radius: 3px;
+      background: var(--primary);
+      transition: width 0.3s ease;
+    }
+
+    /* 闪卡 */
+    .flashcard-container {
+      perspective: 1000px;
+      width: 100%; max-width: 400px; margin: 0 auto 20px;
+    }
+    .flashcard {
+      width: 100%; min-height: 280px;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.3s ease;
+      cursor: pointer;
+    }
+    .flashcard.flipped { transform: rotateY(180deg); }
+    .flashcard-front, .flashcard-back {
+      position: absolute; top: 0; left: 0; width: 100%; min-height: 280px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 16px; background: var(--card-bg);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 32px 24px;
+    }
+    .flashcard-back {
+      transform: rotateY(180deg);
+      justify-content: flex-start;
+      padding-top: 28px;
+      align-items: stretch;
+    }
+    .flashcard-word-row {
+      display: flex; align-items: center; justify-content: center;
+      gap: 4px; margin-bottom: 16px;
+    }
+    .flashcard-russian {
+      font-size: 32px; font-weight: 700;
+      word-break: break-word; text-align: center;
+    }
+    .flashcard-hint {
+      font-size: 13px; color: var(--text-secondary);
+    }
+    .flashcard-back-russian {
+      font-size: 22px; font-weight: 600; text-align: center;
+      color: var(--primary);
+    }
+    .flashcard-back-word-row {
+      display: flex; align-items: center; justify-content: center;
+      gap: 4px; margin-bottom: 8px;
+    }
+    .flashcard-back-chinese {
+      font-size: 26px; font-weight: 700; text-align: center;
+      margin-bottom: 16px;
+    }
+
+    /* 评분按钮区 */
+    .rating-buttons {
+      display: flex; gap: 8px; width: 100%;
+      max-width: 400px; margin: 0 auto;
+      opacity: 0; transform: translateY(20px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+    .rating-buttons.show {
+      opacity: 1; transform: translateY(0);
+      pointer-events: auto;
+    }
+    .rating-btn {
+      flex: 1; padding: 14px 4px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; color: #fff;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 4px;
+    }
+    .rating-btn .rating-label { font-size: 11px; opacity: 0.9; }
+    .rating-btn.r1 { background: var(--red); }
+    .rating-btn.r2 { background: var(--orange); }
+    .rating-btn.r3 { background: var(--blue); }
+    .rating-btn.r4 { background: var(--green); }
+
+    /* 拼写模式 */
+    .spelling-area {
+      width: 100%; max-width: 400px; margin: 0 auto;
+      text-align: center;
+    }
+    .spelling-word-row {
+      display: flex; align-items: center; justify-content: center;
+      gap: 4px; margin-bottom: 24px;
+    }
+    .spelling-russian {
+      font-size: 32px; font-weight: 700;
+      word-break: break-word;
+    }
+    .spelling-input-wrap {
+      margin-bottom: 16px;
+    }
+    .spelling-input {
+      width: 100%; padding: 14px 16px; border-radius: 12px;
+      border: 2px solid var(--border-color);
+      background: var(--card-bg); color: var(--text-primary);
+      font-size: 18px; text-align: center; outline: none;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+    .spelling-input:focus { border-color: var(--primary); }
+    .spelling-submit-btn {
+      width: 100%; padding: 14px; border-radius: 12px;
+      font-size: 16px; font-weight: 600; color: #fff;
+      background: var(--primary);
+    }
+    /* 拼写结果 */
+    .spelling-result {
+      width: 100%; max-width: 400px; margin: 0 auto; text-align: center;
+    }
+    .spelling-result-word-row {
+      display: flex; align-items: center; justify-content: center;
+      gap: 4px; margin-bottom: 12px;
+    }
+    .spelling-result-word {
+      font-size: 24px; font-weight: 600;
+      color: var(--primary);
+    }
+    .spelling-result-icon {
+      font-size: 36px; margin-bottom: 8px;
+    }
+    .spelling-result-label {
+      font-size: 16px; font-weight: 600; margin-bottom: 16px;
+    }
+    .spelling-result-label.correct { color: var(--green); }
+    .spelling-result-label.wrong { color: var(--red); }
+    .spelling-answer-compare {
+      background: var(--hover-bg); border-radius: 12px;
+      padding: 14px; margin-bottom: 16px; text-align: left;
+    }
+    .spelling-answer-row {
+      display: flex; justify-content: space-between;
+      font-size: 14px; padding: 4px 0;
+    }
+    .spelling-answer-row .label { color: var(--text-secondary); }
+    .spelling-answer-row .value { font-weight: 600; }
+    .spelling-answer-row .value.wrong-val { color: var(--red); }
+    .spelling-answer-row .value.correct-val { color: var(--green); }
+    .spelling-answer-row .value.unanswered {
+      color: var(--text-secondary);
+      font-style: italic;
+      font-weight: 400;
+    }
+    .spelling-next-btn {
+      width: 100%; padding: 14px; border-radius: 12px;
+      font-size: 16px; font-weight: 600; color: #fff;
+      background: var(--primary); margin-top: 8px;
+    }
+
+    /* 词根词缀区域（全局统一） */
+    .morph-toggle {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 14px; color: var(--text-secondary);
+      cursor: pointer; padding: 8px 0; user-select: none;
+      -webkit-user-select: none; text-align: left !important;
+      width: 100%;
+    }
+    .morph-toggle-arrow { transition: transform 0.3s; display: inline-block; }
+    .morph-toggle-arrow.open { transform: rotate(90deg); }
+    .morph-wrapper {
+      max-height: 0; overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    .morph-wrapper.open { max-height: 500px; }
+    .morph-content {
+      text-align: left !important; padding: 12px 16px;
+      border-left: 3px solid var(--primary);
+      border-radius: 0 8px 8px 0;
+      background: var(--hover-bg);
+      margin-bottom: 8px;
+    }
+    .morph-prototype {
+      text-align: left !important; color: var(--text-secondary);
+      font-size: 14px; margin-bottom: 8px; line-height: 1.5;
+    }
+    .morph-section-title {
+      text-align: left !important; font-size: 14px;
+      color: var(--text-secondary); margin: 8px 0 4px;
+    }
+    .morph-part-line {
+      text-align: left !important; padding: 3px 0;
+      font-size: 15px; line-height: 1.6;
+    }
+    .morph-part-name { font-weight: 700; color: var(--primary); }
+    .morph-memory {
+      text-align: left !important; margin-top: 8px;
+      font-size: 14px; color: var(--text-secondary);
+    }
+
+    /* 学习完成页 */
+    .study-finish {
+      text-align: center; padding-top: 40px;
+      max-width: 400px; margin: 0 auto;
+    }
+    .study-finish-icon { font-size: 56px; margin-bottom: 16px; }
+    .study-finish-title {
+      font-size: 22px; font-weight: 700; margin-bottom: 8px;
+    }
+    .study-finish-stats {
+      font-size: 14px; color: var(--text-secondary);
+      line-height: 2;
+    }
+    .study-finish-stats span { font-weight: 600; color: var(--primary); }
+    .study-finish-btns {
+      display: flex; gap: 12px; margin-top: 24px;
+    }
+    .study-finish-btn {
+      flex: 1; padding: 14px; border-radius: 12px;
+      font-size: 15px; font-weight: 600;
+    }
+    .study-finish-btn.secondary {
+      background: var(--hover-bg); color: var(--text-primary);
+    }
+    .study-finish-btn.primary {
+      background: var(--primary); color: #fff;
+    }
+
+    /* ===== 设置页样式 ===== */
+    .settings-title {
+      font-size: 22px; font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .settings-group {
+      margin-bottom: 20px;
+    }
+    .settings-group-label {
+      font-size: 12px; color: var(--text-secondary);
+      text-transform: uppercase; letter-spacing: 0.5px;
+      margin-bottom: 8px; padding-left: 4px;
+    }
+    .settings-card {
+      background: var(--card-bg); border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .settings-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; min-height: 50px;
+      cursor: pointer; user-select: none;
+      -webkit-user-select: none;
+      transition: background 0.15s;
+    }
+    .settings-item:not(:last-child) {
+      border-bottom: 1px solid var(--border-color);
+    }
+    .settings-item:active {
+      background: var(--hover-bg);
+    }
+    .settings-item-left {
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .settings-item-title {
+      font-size: 15px;
+    }
+    .settings-item-desc {
+      font-size: 12px; color: var(--text-secondary);
+    }
+    .settings-item-right {
+      display: flex; align-items: center; gap: 6px;
+      color: var(--text-secondary); font-size: 14px;
+    }
+    .settings-item-right .arrow { font-size: 16px; opacity: 0.4; }
+
+    /* 开关 */
+    .toggle-switch {
+      width: 48px; height: 28px; border-radius: 14px;
+      background: var(--border-color); position: relative;
+      transition: background 0.3s; cursor: pointer;
+      flex-shrink: 0;
+    }
+    .toggle-switch.active { background: var(--primary); }
+    .toggle-switch::after {
+      content: ''; position: absolute;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #fff; top: 3px; left: 3px;
+      transition: transform 0.3s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .toggle-switch.active::after { transform: translateX(20px); }
+
+    /* 危险按钮 */
+    .settings-item.danger .settings-item-title {
+      color: var(--red);
+    }
+
+    /* 设置页底部信息 */
+    .settings-footer {
+      text-align: center; padding: 20px 0 10px;
+      font-size: 12px; color: var(--text-secondary);
+    }
+
+    /* ===== 词库页样式 ===== */
+
+    /* 搜索框 */
+    .wb-search-wrap {
+      position: relative; margin-bottom: 10px;
+    }
+    .wb-search-icon {
+      position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+      font-size: 16px; color: var(--text-secondary); pointer-events: none;
+    }
+    .wb-search-input {
+      width: 100%; padding: 11px 36px 11px 38px;
+      border-radius: 12px; border: 1.5px solid var(--border-color);
+      background: var(--card-bg); color: var(--text-primary);
+      font-size: 15px; outline: none; font-family: inherit;
+      transition: border-color 0.2s;
+    }
+    .wb-search-input:focus { border-color: var(--primary); }
+    .wb-search-clear {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      font-size: 16px; color: var(--text-secondary);
+      cursor: pointer; display: none;
+    }
+
+    /* 分类行 */
+    .wb-cat-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 0;
+    }
+    .wb-cat-label { font-size: 13px; color: var(--text-secondary); }
+    .wb-cat-manage {
+      font-size: 13px; color: var(--primary); cursor: pointer;
+      padding: 4px 0 4px 12px;
+    }
+
+    /* 横向滚动标签栏 */
+    .category-tags, .status-filters {
+      display: flex; flex-wrap: nowrap; overflow-x: auto;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      gap: 8px; padding: 8px 0;
+    }
+    .category-tags::-webkit-scrollbar,
+    .status-filters::-webkit-scrollbar { display: none; }
+    .category-tag, .status-filter {
+      flex-shrink: 0; white-space: nowrap;
+      padding: 6px 14px; border-radius: 20px; font-size: 13px;
+      cursor: pointer; transition: background 0.15s, color 0.15s;
+      border: 1.5px solid var(--border-color);
+      background: var(--card-bg); color: var(--text-secondary);
+      user-select: none; -webkit-user-select: none;
+    }
+    .category-tag.active, .status-filter.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+
+    /* 单词列表 */
+    .wb-list { margin-top: 4px; }
+    .wb-word-card {
+      background: var(--card-bg); border-radius: 12px;
+      padding: 13px 15px; margin-bottom: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+      cursor: pointer; transition: background 0.15s;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+    }
+    .wb-word-card:active { background: var(--hover-bg); }
+    .wb-word-left { flex: 1; min-width: 0; }
+    .wb-word-russian {
+      font-size: 17px; font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .wb-word-chinese {
+      font-size: 13px; color: var(--text-secondary);
+      margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .wb-word-meta {
+      font-size: 11px; color: var(--text-secondary); margin-top: 4px;
+    }
+    .wb-word-right { text-align: right; flex-shrink: 0; }
+    .wb-word-badge {
+      font-size: 11px; font-weight: 600; padding: 3px 8px;
+      border-radius: 10px; display: inline-block; margin-bottom: 4px;
+    }
+    .wb-badge-new     { background: rgba(52,152,219,0.13); color: var(--blue); }
+    .wb-badge-learn   { background: rgba(243,156,18,0.13); color: var(--orange); }
+    .wb-badge-mastered{ background: rgba(39,174,96,0.13); color: var(--green); }
+
+    /* 空状态 */
+    .wb-empty {
+      text-align: center; padding: 60px 20px;
+      color: var(--text-secondary); font-size: 14px;
+    }
+    .wb-empty-icon { font-size: 48px; margin-bottom: 12px; }
+
+    /* 词库统计栏 */
+    .wb-stat-bar {
+      font-size: 12px; color: var(--text-secondary);
+      padding: 2px 0 8px; text-align: right;
+    }
+
+    /* 右下角悬浮"+"按钮 */
+    .wb-fab {
+      position: fixed; right: 20px; bottom: 76px;
+      width: 52px; height: 52px; border-radius: 50%;
+      background: var(--primary); color: #fff;
+      font-size: 28px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 16px rgba(74,144,217,0.45);
+      z-index: 150; cursor: pointer;
+      transition: transform 0.15s;
+      border: none; font-family: inherit;
+    }
+    .wb-fab:active { transform: scale(0.92); }
+
+    /* ===== 底部详情面板 ===== */
+    .detail-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 200;
+      animation: fadeIn 0.2s ease;
+    }
+    .detail-panel {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      background: var(--card-bg);
+      border-radius: 20px 20px 0 0;
+      z-index: 201;
+      padding: 0 0 env(safe-area-inset-bottom, 0);
+      max-height: 80vh; overflow-y: auto;
+      animation: slideUp 0.25s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to   { transform: translateY(0); }
+    }
+    .detail-handle {
+      width: 36px; height: 4px; border-radius: 2px;
+      background: var(--border-color);
+      margin: 12px auto 0;
+    }
+    .detail-header {
+      padding: 16px 20px 0;
+      display: flex; justify-content: space-between; align-items: flex-start;
+    }
+    .detail-russian-row {
+      display: flex; align-items: center; gap: 6px; flex: 1;
+    }
+    .detail-russian {
+      font-size: 26px; font-weight: 700;
+      color: var(--text-primary); line-height: 1.2;
+    }
+    .detail-close {
+      font-size: 22px; color: var(--text-secondary);
+      cursor: pointer; padding: 0 0 0 12px; line-height: 1;
+      background: none; border: none;
+    }
+    .detail-chinese {
+      font-size: 16px; color: var(--text-secondary);
+      padding: 6px 20px 0; font-weight: 500;
+    }
+    .detail-meta {
+      padding: 10px 20px 0;
+      font-size: 12px; color: var(--text-secondary); line-height: 1.8;
+    }
+    .detail-morph-wrap { padding: 12px 20px 0; }
+    .detail-divider {
+      height: 1px; background: var(--border-color);
+      margin: 14px 20px 0;
+    }
+    .detail-actions {
+      display: flex; gap: 10px; padding: 14px 20px 20px;
+    }
+    .detail-action-btn {
+      flex: 1; padding: 12px 8px; border-radius: 12px;
+      font-size: 14px; font-weight: 600; text-align: center;
+      cursor: pointer; border: none; font-family: inherit;
+      transition: transform 0.1s, opacity 0.1s;
+    }
+    .detail-action-btn:active { transform: scale(0.95); }
+    .detail-btn-edit   { background: var(--hover-bg); color: var(--text-primary); }
+    .detail-btn-reset  { background: rgba(243,156,18,0.13); color: var(--orange); }
+    .detail-btn-delete { background: rgba(231,76,60,0.1); color: var(--red); }
+
+    /* ===== 分类管理弹窗 ===== */
+    .cat-mgr-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 250; animation: fadeIn 0.2s ease;
+      display: flex; align-items: flex-end;
+    }
+    .cat-mgr-panel {
+      background: var(--card-bg);
+      border-radius: 20px 20px 0 0;
+      width: 100%; z-index: 251;
+      max-height: 70vh; display: flex; flex-direction: column;
+      animation: slideUp 0.25s ease;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+    .cat-mgr-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .cat-mgr-title { font-size: 17px; font-weight: 700; }
+    .cat-mgr-close {
+      font-size: 22px; color: var(--text-secondary);
+      background: none; border: none; cursor: pointer;
+    }
+    .cat-mgr-list { overflow-y: auto; flex: 1; padding: 8px 0; }
+    .cat-mgr-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .cat-mgr-item:last-child { border-bottom: none; }
+    .cat-mgr-item-name { font-size: 15px; flex: 1; }
+    .cat-mgr-item-count {
+      font-size: 12px; color: var(--text-secondary); margin-right: 12px;
+    }
+    .cat-mgr-item-btns { display: flex; gap: 8px; }
+    .cat-mgr-btn {
+      font-size: 12px; padding: 5px 10px; border-radius: 8px;
+      border: none; cursor: pointer; font-family: inherit; font-weight: 600;
+    }
+    .cat-mgr-btn.edit { background: var(--hover-bg); color: var(--text-primary); }
+    .cat-mgr-btn.del  { background: rgba(231,76,60,0.1); color: var(--red); }
+    .cat-mgr-add-wrap { padding: 12px 20px 16px; border-top: 1px solid var(--border-color); }
+    .cat-mgr-add-btn {
+      width: 100%; padding: 12px; border-radius: 12px;
+      font-size: 15px; font-weight: 600; color: var(--primary);
+      background: rgba(74,144,217,0.1); border: none;
+      cursor: pointer; font-family: inherit;
+    }
+    [data-theme="dark"] .cat-mgr-add-btn { background: rgba(88,166,255,0.12); }
+
+    /* ===== 添加/编辑单词模态框（z-index 250/251） ===== */
+    .add-modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 250; animation: fadeIn 0.2s ease;
+      display: flex; align-items: flex-end;
+    }
+    .add-modal-panel {
+      background: var(--card-bg);
+      border-radius: 20px 20px 0 0;
+      width: 100%; z-index: 251;
+      max-height: 92vh; display: flex; flex-direction: column;
+      animation: slideUp 0.25s ease;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+    .add-modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 20px 0;
+      flex-shrink: 0;
+    }
+    .add-modal-title { font-size: 18px; font-weight: 700; }
+    .add-modal-close {
+      font-size: 22px; color: var(--text-secondary);
+      background: none; border: none; cursor: pointer;
+      padding: 0 0 0 12px;
+    }
+
+    /* Tab 栏 */
+    .modal-tabs {
+      display: flex; width: 100%;
+      border-bottom: 1px solid var(--border-color);
+      margin: 8px 0 0; flex-shrink: 0;
+    }
+    .modal-tab {
+      flex: 1; text-align: center; padding: 10px 0;
+      font-size: 14px; white-space: nowrap;
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      cursor: pointer; user-select: none;
+      -webkit-user-select: none;
+      transition: color 0.2s;
+    }
+    .modal-tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Tab 内容容器 */
+    .modal-tab-content {
+      flex: 1; overflow-y: auto;
+      padding: 16px 20px 20px;
+    }
+
+    /* 表单字段 */
+    .form-field { margin-bottom: 14px; }
+    .form-field label {
+      display: block; font-size: 12px; color: var(--text-secondary);
+      margin-bottom: 5px; font-weight: 500;
+    }
+    .form-field input,
+    .form-field select,
+    .form-field textarea {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      border: 1.5px solid var(--border-color);
+      background: var(--input-bg); color: var(--text-primary);
+      font-size: 15px; outline: none; font-family: inherit;
+      transition: border-color 0.2s;
+      -webkit-appearance: none;
+    }
+    .form-field input:focus,
+    .form-field select:focus,
+    .form-field textarea:focus { border-color: var(--primary); }
+    .form-field textarea { resize: none; line-height: 1.5; }
+    .form-field select { background-image: none; }
+
+    /* 行内复选框 */
+    .form-check {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 14px; color: var(--text-secondary);
+      margin-bottom: 14px; cursor: pointer;
+      user-select: none; -webkit-user-select: none;
+    }
+    .form-check input[type="checkbox"] {
+      width: 18px; height: 18px; accent-color: var(--primary);
+      cursor: pointer; flex-shrink: 0;
+    }
+
+    /* 保存按钮 */
+    .modal-save-btn {
+      width: 100%; padding: 14px; border-radius: 12px;
+      font-size: 16px; font-weight: 600; color: #fff;
+      background: var(--primary); margin-top: 4px;
+    }
+
+    /* 批量导入预览 */
+    .batch-preview { margin-top: 12px; }
+    .batch-preview-title {
+      font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;
+    }
+    .batch-preview-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 0; border-bottom: 1px solid var(--border-color);
+      font-size: 14px;
+    }
+    .batch-preview-item:last-child { border-bottom: none; }
+    .batch-preview-check {
+      flex-shrink: 0; width: 18px; height: 18px;
+      accent-color: var(--primary); cursor: pointer;
+    }
+    .batch-preview-text { flex: 1; min-width: 0; }
+    .batch-preview-russian { font-weight: 600; color: var(--text-primary); }
+    .batch-preview-chinese { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+    .batch-preview-badge {
+      font-size: 11px; padding: 2px 6px; border-radius: 8px;
+      background: rgba(39,174,96,0.12); color: var(--green);
+      flex-shrink: 0;
+    }
+    .batch-preview-badge.dup {
+      background: rgba(243,156,18,0.12); color: var(--orange);
+    }
+    .batch-preview-empty {
+      text-align: center; padding: 20px; color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    /* 格式说明折叠区 */
+    .format-hint-toggle {
+      font-size: 13px; color: var(--primary); cursor: pointer;
+      margin-bottom: 8px; display: inline-block;
+      user-select: none; -webkit-user-select: none;
+    }
+    .format-hint-content {
+      max-height: 0; overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    .format-hint-content.open { max-height: 400px; }
+    .format-hint-box {
+      background: var(--hover-bg); border-radius: 10px;
+      padding: 12px; font-size: 12px; color: var(--text-secondary);
+      line-height: 1.7; margin-bottom: 12px;
+      font-family: monospace;
+      white-space: pre-wrap;
+    }
+
+    /* OCR 区域 */
+    .ocr-upload-area {
+      border: 2px dashed var(--border-color);
+      border-radius: 12px; padding: 32px 16px;
+      text-align: center; cursor: pointer;
+      transition: border-color 0.2s;
+      margin-bottom: 16px;
+    }
+    .ocr-upload-area:active { border-color: var(--primary); }
+    .ocr-upload-icon { font-size: 36px; margin-bottom: 8px; }
+    .ocr-upload-text { font-size: 14px; color: var(--text-secondary); }
+    .ocr-upload-sub  { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    .ocr-preview-img {
+      width: 100%; border-radius: 10px; margin-bottom: 12px;
+      max-height: 200px; object-fit: contain;
+      background: var(--hover-bg);
+    }
+    .ocr-progress {
+      text-align: center; padding: 16px;
+      font-size: 14px; color: var(--text-secondary);
+    }
+    .ocr-progress-bar-wrap {
+      width: 100%; height: 6px; background: var(--border-color);
+      border-radius: 3px; overflow: hidden; margin: 8px 0;
+    }
+    .ocr-progress-bar-fill {
+      height: 100%; background: var(--primary); border-radius: 3px;
+      transition: width 0.3s ease; width: 0%;
+    }
+
+    /* 编辑单词弹窗 */
+    .edit-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 250; animation: fadeIn 0.2s ease;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .edit-dialog {
+      background: var(--card-bg); border-radius: 16px;
+      width: 340px; max-width: 94vw; z-index: 251;
+      padding: 24px 20px 16px;
+      animation: scaleIn 0.2s ease;
+      max-height: 90vh; overflow-y: auto;
+    }
+    .edit-dialog h3 {
+      font-size: 17px; font-weight: 600; margin-bottom: 16px; text-align: center;
+    }
+    .edit-field { margin-bottom: 12px; }
+    .edit-field label {
+      display: block; font-size: 12px; color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .edit-field input, .edit-field select, .edit-field textarea {
+      width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 1.5px solid var(--border-color);
+      background: var(--input-bg); color: var(--text-primary);
+      font-size: 15px; outline: none; font-family: inherit;
+      transition: border-color 0.2s;
+      -webkit-appearance: none;
+    }
+    .edit-field input:focus, .edit-field select:focus, .edit-field textarea:focus { border-color: var(--primary); }
+    .edit-field textarea { resize: none; line-height: 1.5; }
+    .edit-btns { display: flex; gap: 10px; margin-top: 16px; }
+    .edit-btn {
+      flex: 1; padding: 11px 0; border-radius: 10px;
+      font-size: 15px; font-weight: 500; border: none; cursor: pointer;
+      font-family: inherit;
+    }
+    .edit-btn.cancel { background: var(--hover-bg); color: var(--text-primary); }
+    .edit-btn.save   { background: var(--primary); color: #fff; }
+
+    /* ===== 确认对话框 ===== */
+    .confirm-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 300;
+      display: flex; align-items: center; justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+    .confirm-dialog {
+      background: var(--card-bg); border-radius: 16px;
+      width: 300px; max-width: 88vw;
+      z-index: 301; padding: 24px 20px 16px;
+      text-align: center;
+      animation: scaleIn 0.2s ease;
+    }
+    .confirm-dialog h3 {
+      font-size: 17px; font-weight: 600; margin-bottom: 8px;
+    }
+    .confirm-dialog p {
+      font-size: 14px; color: var(--text-secondary);
+      margin-bottom: 20px; line-height: 1.5;
+    }
+    .confirm-btns {
+      display: flex; gap: 10px;
+    }
+    .confirm-btn {
+      flex: 1; padding: 11px 0; border-radius: 10px;
+      font-size: 15px; font-weight: 500;
+    }
+    .confirm-btn.cancel {
+      background: var(--hover-bg); color: var(--text-primary);
+    }
+    .confirm-btn.ok {
+      background: var(--primary); color: #fff;
+    }
+    .confirm-btn.danger {
+      background: var(--red); color: #fff;
+    }
+
+    /* ===== 导入预览对话框 ===== */
+    .import-preview-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 300;
+      display: flex; align-items: center; justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+    .import-preview-dialog {
+      background: var(--card-bg); border-radius: 16px;
+      width: 320px; max-width: 92vw;
+      z-index: 301;
+      animation: scaleIn 0.2s ease;
+      max-height: 85vh; display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+    .import-preview-header {
+      padding: 20px 20px 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .import-preview-header h3 {
+      font-size: 17px; font-weight: 700; margin-bottom: 8px;
+    }
+    .import-preview-stats {
+      font-size: 13px; color: var(--text-secondary); line-height: 1.8;
+    }
+    .import-preview-body {
+      flex: 1; overflow-y: auto;
+      padding: 12px 20px;
+    }
+    .import-mode-row {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .import-mode-label {
+      font-size: 13px; color: var(--text-secondary); flex: 1;
+    }
+    .import-mode-toggle {
+      display: flex; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+    .import-mode-btn {
+      padding: 6px 12px; font-size: 12px; font-weight: 500;
+      border: none; cursor: pointer; font-family: inherit;
+      background: transparent; color: var(--text-secondary);
+      transition: background 0.15s, color 0.15s;
+    }
+    .import-mode-btn.active {
+      background: var(--primary); color: #fff;
+    }
+    .import-preview-footer {
+      padding: 12px 20px 16px;
+      border-top: 1px solid var(--border-color);
+      display: flex; gap: 10px;
+    }
+    .import-preview-btn {
+      flex: 1; padding: 11px 0; border-radius: 10px;
+      font-size: 15px; font-weight: 500; border: none;
+      cursor: pointer; font-family: inherit;
+    }
+    .import-preview-btn.cancel { background: var(--hover-bg); color: var(--text-primary); }
+    .import-preview-btn.ok     { background: var(--primary); color: #fff; }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed; top: -60px; left: 50%; transform: translateX(-50%);
+      background: var(--card-bg); color: var(--text-primary);
+      padding: 12px 24px; border-radius: 12px;
+      font-size: 14px; font-weight: 500;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+      z-index: 400;
+      transition: top 0.35s cubic-bezier(0.4,0,0.2,1);
+      white-space: nowrap;
+      max-width: 85vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show { top: 50px; }
+
+    /* ===== 动画 ===== */
+    @keyframes fadeIn {
+      from { opacity: 0; } to { opacity: 1; }
+    }
+    @keyframes scaleIn {
+      from { transform: scale(0.85); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+
+    /* ===== 数字输入弹窗 ===== */
+    .number-input-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 250;
+      display: flex; align-items: center; justify-content: center;
+      animation: fadeIn 0.2s ease;
+    }
+    .number-input-dialog {
+      background: var(--card-bg); border-radius: 16px;
+      width: 280px; max-width: 85vw;
+      z-index: 251; padding: 24px 20px 16px;
+      animation: scaleIn 0.2s ease;
+    }
+    .number-input-dialog h3 {
+      font-size: 17px; font-weight: 600; margin-bottom: 16px;
+      text-align: center;
+    }
+    .number-input-dialog input {
+      width: 100%; padding: 12px; border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background: var(--input-bg); color: var(--text-primary);
+      font-size: 18px; text-align: center;
+      outline: none; font-family: inherit;
+      -webkit-appearance: none;
+    }
+    .number-input-dialog input:focus {
+      border-color: var(--primary);
+    }
+    .number-input-btns {
+      display: flex; gap: 10px; margin-top: 16px;
+    }
+    .number-input-btn {
+      flex: 1; padding: 11px 0; border-radius: 10px;
+      font-size: 15px; font-weight: 500;
+    }
+    .number-input-btn.cancel {
+      background: var(--hover-bg); color: var(--text-primary);
+    }
+    .number-input-btn.ok {
+      background: var(--primary); color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 首页 ==================== -->
+  <div id="page-home" class="page">
+    <!-- 问候语 + 日期 -->
+    <div class="greeting-section">
+      <div class="greeting-text" id="greeting-text">你好 👋</div>
+      <div class="greeting-date" id="greeting-date"></div>
+    </div>
+
+    <!-- 今日概览 -->
+    <div class="card overview-card">
+      <div class="overview-title">📊 今日概览</div>
+      <div class="overview-stats">
+        <div class="overview-stat">
+          <span class="stat-number blue" id="home-new-count">0</span>
+          <span class="stat-label">待学习</span>
+        </div>
+        <div class="overview-stat">
+          <span class="stat-number orange" id="home-review-count">0</span>
+          <span class="stat-label">待复习</span>
+        </div>
+        <div class="overview-stat">
+          <span class="stat-number green" id="home-mastered-count">0</span>
+          <span class="stat-label">已掌握</span>
+        </div>
+      </div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="home-progress-bar" style="width:0%"></div>
+      </div>
+      <div class="progress-text" id="home-progress-text">0%</div>
+    </div>
+
+    <!-- 开始学习按钮 -->
+    <button class="start-btn" id="home-start-btn" onclick="switchPage('study')">
+      <span id="home-start-btn-text">开始学习</span>
+      <span>→</span>
+    </button>
+
+    <!-- 累计统计 -->
+    <div class="card total-stats">
+      <div class="total-stats-title">📈 累计统计</div>
+      <div class="total-stats-grid">
+        <div class="total-stat-item">
+          <span class="total-stat-num" id="home-total-words">0</span>
+          <span class="total-stat-label">总词汇</span>
+        </div>
+        <div class="total-stat-item">
+          <span class="total-stat-num" id="home-total-mastered">0</span>
+          <span class="total-stat-label">已掌握</span>
+        </div>
+        <div class="total-stat-item">
+          <span class="total-stat-num" id="home-total-reviews">0</span>
+          <span class="total-stat-label">总复习次数</span>
+        </div>
+        <div class="total-stat-item">
+          <span class="total-stat-num" id="home-streak">0</span>
+          <span class="total-stat-label">连续天数 🔥</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 学习页 ==================== -->
+  <div id="page-study" class="page">
+    <div id="study-content"></div>
+  </div>
+
+  <!-- ==================== 词库页 ==================== -->
+  <div id="page-wordbook" class="page">
+    <!-- 搜索框 -->
+    <div class="wb-search-wrap">
+      <span class="wb-search-icon">🔍</span>
+      <input class="wb-search-input" id="wb-search" type="text"
+        placeholder="搜索俄语或中文..." autocomplete="off" autocapitalize="off"
+        oninput="onWbSearch()">
+      <span class="wb-search-clear" id="wb-search-clear" onclick="clearWbSearch()">✕</span>
+    </div>
+
+    <!-- 分类标签栏 -->
+    <div class="wb-cat-row">
+      <span class="wb-cat-label">分类</span>
+      <span class="wb-cat-manage" onclick="openCategoryManager()">管理 ›</span>
+    </div>
+    <div class="category-tags" id="wb-category-tags"></div>
+
+    <!-- 状态筛选栏 -->
+    <div class="status-filters" id="wb-status-filters"></div>
+
+    <!-- 统计栏 -->
+    <div class="wb-stat-bar" id="wb-stat-bar"></div>
+
+    <!-- 单词列表 -->
+    <div class="wb-list" id="wb-word-list"></div>
+
+    <!-- 悬浮"+"按钮 -->
+    <button class="wb-fab" onclick="onWbFab()">＋</button>
+  </div>
+
+  <!-- ==================== 设置页 ==================== -->
+  <div id="page-settings" class="page">
+    <div class="settings-title">⚙️ 设置</div>
+
+    <!-- 学习设置 -->
+    <div class="settings-group">
+      <div class="settings-group-label">学习设置</div>
+      <div class="settings-card">
+        <div class="settings-item" onclick="showNumberInput('每日新词数量', 'daily_new_limit', 1)">
+          <div class="settings-item-left">
+            <span class="settings-item-title">每日新词数量</span>
+            <span class="settings-item-desc">每天学习的新单词上限</span>
+          </div>
+          <div class="settings-item-right">
+            <span id="settings-new-limit">20</span>
+            <span class="arrow">›</span>
+          </div>
+        </div>
+        <div class="settings-item" onclick="showNumberInput('每日复习上限', 'daily_review_limit', 1)">
+          <div class="settings-item-left">
+            <span class="settings-item-title">每日复习上限</span>
+            <span class="settings-item-desc">每天复习的单词上限</span>
+          </div>
+          <div class="settings-item-right">
+            <span id="settings-review-limit">200</span>
+            <span class="arrow">›</span>
+          </div>
+        </div>
+        <div class="settings-item" onclick="toggleAutoSpeak()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">自动朗读</span>
+            <span class="settings-item-desc">显示新单词时自动朗读（需设备支持俄语语音）</span>
+          </div>
+          <div class="settings-item-right">
+            <div class="toggle-switch" id="auto-speak-toggle"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 外观 -->
+    <div class="settings-group">
+      <div class="settings-group-label">外观</div>
+      <div class="settings-card">
+        <div class="settings-item" onclick="toggleDarkMode()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">深色模式</span>
+            <span class="settings-item-desc">减少夜间使用时的视觉疲劳</span>
+          </div>
+          <div class="settings-item-right">
+            <div class="toggle-switch" id="dark-mode-toggle"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 数据管理 -->
+    <div class="settings-group">
+      <div class="settings-group-label">数据管理</div>
+      <div class="settings-card">
+        <div class="settings-item" onclick="exportData()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">导出数据</span>
+            <span class="settings-item-desc">将所有数据导出为 JSON 文件</span>
+          </div>
+          <div class="settings-item-right">
+            <span class="arrow">›</span>
+          </div>
+        </div>
+        <div class="settings-item" onclick="importData()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">导入数据</span>
+            <span class="settings-item-desc">从 JSON 文件恢复或合并数据</span>
+          </div>
+          <div class="settings-item-right">
+            <span class="arrow">›</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 危险操作 -->
+    <div class="settings-group">
+      <div class="settings-group-label">重置</div>
+      <div class="settings-card">
+        <div class="settings-item" onclick="confirmResetProgress()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">重置学习进度</span>
+            <span class="settings-item-desc">保留单词，重置所有学习记录</span>
+          </div>
+          <div class="settings-item-right">
+            <span class="arrow">›</span>
+          </div>
+        </div>
+        <div class="settings-item danger" onclick="confirmClearAll()">
+          <div class="settings-item-left">
+            <span class="settings-item-title">清空所有数据</span>
+            <span class="settings-item-desc">删除全部数据，无法恢复</span>
+          </div>
+          <div class="settings-item-right">
+            <span class="arrow">›</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部信息 -->
+    <div class="settings-footer">
+      <div id="settings-total-info">总词汇：0 个</div>
+      <div style="margin-top:4px;">背单词 v1.0.0</div>
+    </div>
+  </div>
+
+  <!-- ==================== 底部导航 ==================== -->
+  <nav class="bottom-nav">
+    <div class="nav-item active" data-page="home" onclick="switchPage('home')">
+      <span class="nav-icon">🏠</span>
+      <span>首页</span>
+    </div>
+    <div class="nav-item" data-page="study" onclick="switchPage('study')">
+      <span class="nav-icon">📖</span>
+      <span>学习</span>
+    </div>
+    <div class="nav-item" data-page="wordbook" onclick="switchPage('wordbook')">
+      <span class="nav-icon">📚</span>
+      <span>词库</span>
+    </div>
+    <div class="nav-item" data-page="settings" onclick="switchPage('settings')">
+      <span class="nav-icon">⚙️</span>
+      <span>设置</span>
+    </div>
+  </nav>
+
+  <!-- 隐藏的文件输入（导入JSON） -->
+  <input type="file" id="import-json-input" accept=".json" style="display:none" onchange="handleImportFile(this)">
+
+  <script>
+    /* ========================================================
+       安全的 localStorage 读取
+    ======================================================== */
+    function safeGetItem(key, fallback) {
+      try {
+        var raw = localStorage.getItem(key);
+        if (raw === null) return fallback;
+        return JSON.parse(raw);
+      } catch(e) {
+        return fallback;
+      }
+    }
+    function safeSetItem(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch(e) {}
+    }
+
+    /* ========================================================
+       数据 CRUD 辅助函数
+    ======================================================== */
+
+    function getWords() { return safeGetItem('words', []); }
+    function saveWords(words) { safeSetItem('words', words); }
+    function getWordById(id) {
+      return getWords().find(function(w) { return w.id === id; }) || null;
+    }
+    function updateWord(updated) {
+      var words = getWords();
+      var idx = words.findIndex(function(w) { return w.id === updated.id; });
+      if (idx !== -1) { words[idx] = updated; saveWords(words); }
+    }
+    function addWord(russian, chinese, category, morphology) {
+      var words = getWords();
+      var now = Date.now();
+      var id = now + words.length;
+      var w = {
+        id: id, russian: russian.trim(), chinese: chinese.trim(),
+        category: category || '', type: 0, interval: 0,
+        ease_factor: 2500, due_date: 0, reps: 0, lapses: 0,
+        created_at: id, updated_at: id,
+        morphology: morphology || null
+      };
+      words.push(w);
+      saveWords(words);
+      return w;
+    }
+    function deleteWord(id) {
+      saveWords(getWords().filter(function(w) { return w.id !== id; }));
+    }
+
+    function getCategories() { return safeGetItem('categories', []); }
+    function saveCategories(cats) { safeSetItem('categories', cats); }
+
+    function getReviewLogs() { return safeGetItem('review_logs', []); }
+    function saveReviewLogs(logs) { safeSetItem('review_logs', logs); }
+    function addReviewLog(wordId, rating) {
+      var logs = getReviewLogs();
+      logs.push({ word_id: wordId, rating: rating, timestamp: Date.now() });
+      saveReviewLogs(logs);
+    }
+
+    function getSettings() {
+      return safeGetItem('settings', { daily_new_limit: 20, daily_review_limit: 200, dark_mode: false, auto_speak: true });
+    }
+    function saveSettings(s) { safeSetItem('settings', s); }
+
+    function getStreak() { return safeGetItem('streak', { last_study_date: 0, count: 0 }); }
+    function saveStreak(s) { safeSetItem('streak', s); }
+
+    /* ========================================================
+       🔊 朗读功能（Web Speech API）
+    ======================================================== */
+    // 预加载语音列表
+    if (window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = function() {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    function speakWord(text) {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ru-RU';
+      utterance.rate = 0.85;
+      utterance.pitch = 1;
+      utterance.volume = 1;
+      var voices = window.speechSynthesis.getVoices();
+      var russianVoice = voices.find(function(v) { return v.lang.startsWith('ru'); });
+      if (russianVoice) utterance.voice = russianVoice;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function autoSpeak(text) {
+      var s = getSettings();
+      // auto_speak 默认为 true（未设置时也朗读）
+      var shouldSpeak = (s.auto_speak !== false);
+      if (shouldSpeak) speakWord(text);
+    }
+
+    /** 生成朗读按钮 HTML */
+    function speakBtnHtml(text, extraStyle) {
+      var escaped = escAttr(text);
+      var style = extraStyle || '';
+      return '<button class="speak-btn" style="' + style + '" onclick="event.stopPropagation();speakWord(\'' + escaped + '\')" title="朗读">🔊</button>';
+    }
+
+    /* ========================================================
+       SM-2 算法
+    ======================================================== */
+    function scheduleWord(word, rating) {
+      var today = Math.floor(Date.now() / 86400000);
+      if (word.type === 0) {
+        if (rating === 1)      { word.interval = 0; word.type = 0; }
+        else if (rating === 2) { word.interval = 1; word.type = 1; }
+        else if (rating === 3) { word.interval = 1; word.type = 1; }
+        else                   { word.interval = 4; word.type = 2; word.ease_factor += 150; }
+      } else {
+        if (rating === 1) {
+          word.interval = 1;
+          word.ease_factor = Math.max(1300, word.ease_factor - 200);
+          word.lapses++;
+        } else if (rating === 2) {
+          word.interval = Math.max(1, Math.round(word.interval * 1.2));
+          word.ease_factor = Math.max(1300, word.ease_factor - 150);
+        } else if (rating === 3) {
+          word.interval = Math.max(1, Math.round(word.interval * word.ease_factor / 1000));
+          word.type = 2;
+        } else {
+          word.interval = Math.max(1, Math.round(word.interval * word.ease_factor / 1000 * 1.3));
+          word.ease_factor += 150;
+          word.type = 2;
+        }
+      }
+      word.due_date = today + word.interval;
+      word.reps++;
+      word.updated_at = Date.now();
+      return word;
+    }
+
+    /* ========================================================
+       连续天数
+    ======================================================== */
+    function updateStreak() {
+      var today = Math.floor(Date.now() / 86400000);
+      var s = getStreak();
+      if (s.last_study_date === today) return;
+      else if (s.last_study_date === today - 1) s.count++;
+      else s.count = 1;
+      s.last_study_date = today;
+      saveStreak(s);
+    }
+
+    /* ========================================================
+       数据初始化
+    ======================================================== */
+    function initData() {
+      if (!localStorage.getItem('words')) {
+        var presets = [
+          { russian: 'привет',  chinese: '你好' },
+          { russian: 'спасибо', chinese: '谢谢' },
+          { russian: 'книга',   chinese: '书' },
+          { russian: 'кошка',   chinese: '猫' },
+          { russian: 'собака',  chinese: '狗' },
+          { russian: 'молоко',  chinese: '牛奶' },
+          { russian: 'вода',    chinese: '水' },
+          { russian: 'хлеб',    chinese: '面包' },
+          { russian: 'дом',     chinese: '房子' },
+          { russian: 'школа',   chinese: '学校' }
+        ];
+        var now = Date.now();
+        var words = presets.map(function(w, i) {
+          return {
+            id: now + i, russian: w.russian, chinese: w.chinese,
+            category: '', type: 0, interval: 0, ease_factor: 2500,
+            due_date: 0, reps: 0, lapses: 0,
+            created_at: now + i, updated_at: now + i, morphology: null
+          };
+        });
+        safeSetItem('words', words);
+      }
+      if (!localStorage.getItem('categories'))  safeSetItem('categories', []);
+      if (!localStorage.getItem('review_logs')) safeSetItem('review_logs', []);
+      if (!localStorage.getItem('settings'))    safeSetItem('settings', { daily_new_limit: 20, daily_review_limit: 200, dark_mode: false, auto_speak: true });
+      if (!localStorage.getItem('streak'))      safeSetItem('streak', { last_study_date: 0, count: 0 });
+
+      // 确保旧数据中 auto_speak 字段存在
+      var s = getSettings();
+      if (s.auto_speak === undefined) { s.auto_speak = true; saveSettings(s); }
+
+      // 应用主题
+      if (s.dark_mode) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('meta-theme-color').setAttribute('content', '#0D1117');
+      }
+    }
+
+    /* ========================================================
+       PWA Manifest（内联 Blob URL）
+    ======================================================== */
+    function registerPWA() {
+      var manifest = {
+        name: '背单词',
+        short_name: '背单词',
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#F0F2F5',
+        theme_color: '#4A90D9',
+        start_url: '.',
+        icons: [{
+          src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>",
+          sizes: 'any',
+          type: 'image/svg+xml'
+        }]
+      };
+      try {
+        var blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        var link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch(e) {}
+    }
+
+    /* ========================================================
+       页面切换
+    ======================================================== */
+    function switchPage(pageId) {
+      ['home', 'study', 'wordbook', 'settings'].forEach(function(id) {
+        document.getElementById('page-' + id).style.display = (id === pageId) ? 'block' : 'none';
+      });
+      document.querySelectorAll('.nav-item').forEach(function(item) {
+        item.classList.toggle('active', item.dataset.page === pageId);
+      });
+      if (pageId === 'home')     refreshHomePage();
+      if (pageId === 'study')    initStudyPage();
+      if (pageId === 'wordbook') refreshWordList();
+      if (pageId === 'settings') refreshSettingsPage();
+    }
+
+    /* ========================================================
+       首页逻辑
+    ======================================================== */
+    function refreshHomePage() {
+      var words    = getWords();
+      var settings = getSettings();
+      var streak   = getStreak();
+      var logs     = getReviewLogs();
+      var today    = Math.floor(Date.now() / 86400000);
+
+      // 问候语
+      var hour = new Date().getHours();
+      var greet = '你好 👋';
+      if (hour < 6)       greet = '夜深了 🌙';
+      else if (hour < 12) greet = '早上好 ☀️';
+      else if (hour < 14) greet = '中午好 🌤';
+      else if (hour < 18) greet = '下午好 ☕';
+      else                greet = '晚上好 🌙';
+      document.getElementById('greeting-text').textContent = greet;
+
+      // 日期
+      var now = new Date();
+      var weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+      document.getElementById('greeting-date').textContent =
+        now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 周' + weekDays[now.getDay()];
+
+      // 今日待学新词
+      var newWords      = words.filter(function(w) { return w.type === 0; });
+      var todayNewCount = Math.min(newWords.length, settings.daily_new_limit || 20);
+
+      // 今日待复习
+      var reviewWords      = words.filter(function(w) { return w.type !== 0 && w.due_date <= today; });
+      var todayReviewCount = Math.min(reviewWords.length, settings.daily_review_limit || 200);
+
+      // 已掌握
+      var masteredCount = words.filter(function(w) { return w.type === 2; }).length;
+
+      document.getElementById('home-new-count').textContent    = todayNewCount;
+      document.getElementById('home-review-count').textContent = todayReviewCount;
+      document.getElementById('home-mastered-count').textContent = masteredCount;
+
+      // 进度条
+      var total = words.length;
+      var pct   = total > 0 ? Math.round(masteredCount / total * 100) : 0;
+      document.getElementById('home-progress-bar').style.width = pct + '%';
+      document.getElementById('home-progress-text').textContent = masteredCount + '/' + total + '（' + pct + '%）';
+
+      // 开始按钮
+      var hasTask = todayNewCount > 0 || todayReviewCount > 0;
+      document.getElementById('home-start-btn-text').textContent = hasTask ? '开始学习' : '继续练习';
+
+      // 累计统计
+      document.getElementById('home-total-words').textContent    = total;
+      document.getElementById('home-total-mastered').textContent = masteredCount;
+      document.getElementById('home-total-reviews').textContent  = logs.length;
+      var streakCount = (streak.last_study_date >= today - 1) ? streak.count : 0;
+      document.getElementById('home-streak').textContent = streakCount;
+    }
+
+    /* ========================================================
+       学习页 — 辅助函数
+    ======================================================== */
+    var studyMode    = 'normal';
+    var selectedCount = 20;
+    var studyQueue   = [];
+    var studyIndex   = 0;
+    var studyType    = 'flashcard';
+    var sessionStats = { total: 0, correct: 0, wrong: 0, reinserted: 0, startTime: 0 };
+
+    function getDueWords() {
+      var today    = Math.floor(Date.now() / 86400000);
+      var settings = getSettings();
+      var limit    = settings.daily_review_limit || 200;
+      return getWords().filter(function(w) { return w.type !== 0 && w.due_date <= today; }).slice(0, limit);
+    }
+
+    function getNewWords() {
+      var settings = getSettings();
+      var limit    = settings.daily_new_limit || 20;
+      return getWords().filter(function(w) { return w.type === 0; }).slice(0, limit);
+    }
+
+    function getAllWords() { return getWords(); }
+
+    function getTodayWrongWords() {
+      var todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      var ts   = todayStart.getTime();
+      var logs = getReviewLogs().filter(function(l) { return l.timestamp >= ts && l.rating === 1; });
+      var ids  = Array.from(new Set(logs.map(function(l) { return l.word_id; })));
+      var words = getWords();
+      return ids.map(function(id) { return words.find(function(w) { return w.id === id; }); }).filter(Boolean);
+    }
+
+    function getTodayStudiedWords() {
+      var todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      var ts   = todayStart.getTime();
+      var logs = getReviewLogs().filter(function(l) { return l.timestamp >= ts; });
+      var ids  = Array.from(new Set(logs.map(function(l) { return l.word_id; })));
+      var words = getWords();
+      return ids.map(function(id) { return words.find(function(w) { return w.id === id; }); }).filter(Boolean);
+    }
+
+    function shuffleArray(a) {
+      for (var i = a.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+      }
+      return a;
+    }
+
+    function reinsertWord(queue, idx, word) {
+      var remaining = queue.length - idx - 1;
+      if (remaining < 3) {
+        queue.push(word);
+      } else {
+        var offset = Math.floor(Math.random() * 3) + 3;
+        queue.splice(Math.min(idx + offset, queue.length), 0, word);
+      }
+    }
+
+    function buildStudyQueue(mode) {
+      var w = [];
+      switch (mode) {
+        case 'normal':       w = getDueWords().concat(getNewWords()); break;
+        case 'review_all':   w = shuffleArray(getAllWords().slice()).slice(0, selectedCount); break;
+        case 'review_wrong': w = getTodayWrongWords(); break;
+        case 'review_today': w = getTodayStudiedWords(); break;
+      }
+      return shuffleArray(w);
+    }
+
+    function getWordWithDots(word) {
+      if (!word.morphology || !word.morphology.parts || !word.morphology.parts.length) return word.russian;
+      return word.morphology.parts.map(function(p) { return p.part.replace(/-/g, ''); }).join('·');
+    }
+
+    /** 检查拼写答案（空输入直接 false） */
+    function checkAnswer(input, answer) {
+      var a = input.trim(), b = answer.trim();
+      if (!a) return false;
+      if (a === b) return true;
+      var sep = /[,，;；、/]/;
+      var ap  = b.split(sep).map(function(s) { return s.trim(); }).filter(function(s) { return s; });
+      var ip  = a.split(sep).map(function(s) { return s.trim(); }).filter(function(s) { return s; });
+      for (var xi = 0; xi < ap.length; xi++) {
+        for (var yi = 0; yi < ip.length; yi++) {
+          var x = ap[xi], y = ip[yi];
+          if (x && y && (x.includes(y) || y.includes(x))) return true;
+        }
+      }
+      return false;
+    }
+
+    function renderMorphology(m) {
+      if (!m) return '';
+      var h = '';
+      if (m.prototype) h += '<div class="morph-prototype">原型：' + m.prototype + '</div>';
+      if (m.parts && m.parts.length) {
+        h += '<div class="morph-section-title">拆解：</div>';
+        m.parts.forEach(function(p) {
+          h += '<div class="morph-part-line"><span class="morph-part-name">' + p.part + '</span> (' + p.desc + ')</div>';
+        });
+      }
+      if (m.memory) h += '<div class="morph-memory">💡 ' + m.memory + '</div>';
+      return h;
+    }
+
+    function renderMorphToggle(word, defaultOpen) {
+      if (!word.morphology) return '';
+      var morphHTML = renderMorphology(word.morphology);
+      if (!morphHTML) return '';
+      var arrowClass = defaultOpen ? 'morph-toggle-arrow open' : 'morph-toggle-arrow';
+      var wrapClass  = defaultOpen ? 'morph-wrapper open' : 'morph-wrapper';
+      return '<div style="text-align:left;width:100%;">' +
+        '<div class="morph-toggle" onclick="toggleMorph(this)">' +
+          '<span class="' + arrowClass + '">▶</span>' +
+          '<span>词根词缀分析</span>' +
+        '</div>' +
+        '<div class="' + wrapClass + '">' +
+          '<div class="morph-content">' + morphHTML + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function toggleMorph(el) {
+      var arrow   = el.querySelector('.morph-toggle-arrow');
+      var wrapper = el.nextElementSibling;
+      arrow.classList.toggle('open');
+      wrapper.classList.toggle('open');
+    }
+
+    function getTodayStats() {
+      var todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      var ts   = todayStart.getTime();
+      var logs = getReviewLogs().filter(function(l) { return l.timestamp >= ts; });
+      var uniqueIds   = Array.from(new Set(logs.map(function(l) { return l.word_id; })));
+      var correctLogs = logs.filter(function(l) { return l.rating >= 3; });
+      var rate = logs.length > 0 ? Math.round(correctLogs.length / logs.length * 100) : 0;
+      return { studied: uniqueIds.length, total: logs.length, rate: rate };
+    }
+
+    function formatDuration(ms) {
+      var sec = Math.floor(ms / 1000);
+      if (sec < 60) return sec + '秒';
+      var min = Math.floor(sec / 60);
+      var s   = sec % 60;
+      return min + '分' + (s > 0 ? s + '秒' : '');
+    }
+
+    /* ========================================================
+       学习页 — 初始化（模式选择）
+    ======================================================== */
+    function initStudyPage() {
+      var container  = document.getElementById('study-content');
+      var dueWords   = getDueWords();
+      var newWords   = getNewWords();
+      var hasTasks   = dueWords.length > 0 || newWords.length > 0;
+
+      if (hasTasks) {
+        container.innerHTML =
+          '<div class="study-mode-select">' +
+            '<div class="study-mode-title">选择学习模式</div>' +
+            '<div class="study-mode-card" onclick="startStudy(\'flashcard\')">' +
+              '<div class="study-mode-emoji blue-bg">🔄</div>' +
+              '<div class="study-mode-card-title">闪卡模式</div>' +
+              '<div class="study-mode-card-desc">看卡片，自己判断是否记得<br>点击翻转查看答案</div>' +
+            '</div>' +
+            '<div class="study-mode-card" onclick="startStudy(\'spelling\')">' +
+              '<div class="study-mode-emoji orange-bg">✍️</div>' +
+              '<div class="study-mode-card-title">拼写模式</div>' +
+              '<div class="study-mode-card-desc">看俄语，输入中文释义<br>系统自动判断对错</div>' +
+            '</div>' +
+            '<div class="study-mode-summary">今日待学习:' + newWords.length + ' | 待复习:' + dueWords.length + '</div>' +
+          '</div>';
+      } else {
+        showCompletedModeSelect(container);
+      }
+    }
+
+    function showCompletedModeSelect(container) {
+      var todayStats = getTodayStats();
+      var wrongWords = getTodayWrongWords();
+      var todayWords = getTodayStudiedWords();
+
+      container.innerHTML =
+        '<div class="study-completed-section">' +
+          '<div class="study-completed-icon">✅</div>' +
+          '<div class="study-completed-title">今日任务已完成！</div>' +
+          '<div class="study-completed-stats">今日已学习:' + todayStats.studied + ' | 正确率:' + todayStats.rate + '%</div>' +
+          '<div class="study-completed-divider"></div>' +
+          '<div class="study-completed-subtitle">继续练习</div>' +
+          '<div class="study-mode-card" onclick="startPractice(\'review_all\')">' +
+            '<div class="study-mode-emoji blue-bg">🔄</div>' +
+            '<div class="study-mode-card-title">复习全部单词</div>' +
+            '<div class="study-mode-card-desc">从所有单词随机抽取<br>可选择数量</div>' +
+          '</div>' +
+          '<div class="study-mode-card" onclick="startPractice(\'review_wrong\')" style="' + (wrongWords.length === 0 ? 'opacity:0.5;pointer-events:none;' : '') + '">' +
+            '<div class="study-mode-emoji red-bg">📝</div>' +
+            '<div class="study-mode-card-title">复习错题</div>' +
+            '<div class="study-mode-card-desc">只复习今天答错的（' + wrongWords.length + '个）<br>强化薄弱</div>' +
+          '</div>' +
+          '<div class="study-mode-card" onclick="startPractice(\'review_today\')" style="' + (todayWords.length === 0 ? 'opacity:0.5;pointer-events:none;' : '') + '">' +
+            '<div class="study-mode-emoji green-bg">🔁</div>' +
+            '<div class="study-mode-card-title">重新学习今日单词</div>' +
+            '<div class="study-mode-card-desc">再来一遍（' + todayWords.length + '个）<br>加深印象</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function startStudy(type) {
+      studyMode  = 'normal';
+      studyType  = type;
+      studyQueue = buildStudyQueue('normal');
+      if (studyQueue.length === 0) { showToast('没有可学习的单词'); return; }
+      studyIndex   = 0;
+      sessionStats = { total: studyQueue.length, correct: 0, wrong: 0, reinserted: 0, startTime: Date.now() };
+      updateStreak();
+      renderStudyCard();
+    }
+
+    function startPractice(mode) {
+      studyMode = mode;
+      if (mode === 'review_all') {
+        showNumberInputCustom('选择练习数量', getAllWords().length, function(count) {
+          selectedCount = count;
+          showStudyTypePicker(mode);
+        });
+      } else {
+        showStudyTypePicker(mode);
+      }
+    }
+
+    function showStudyTypePicker(mode) {
+      var container = document.getElementById('study-content');
+      container.innerHTML =
+        '<div class="study-mode-select">' +
+          '<div class="study-mode-title">选择练习方式</div>' +
+          '<div class="study-mode-card" onclick="beginPracticeSession(\'flashcard\')">' +
+            '<div class="study-mode-emoji blue-bg">🔄</div>' +
+            '<div class="study-mode-card-title">闪卡模式</div>' +
+            '<div class="study-mode-card-desc">看卡片，自己判断是否记得<br>点击翻转查看答案</div>' +
+          '</div>' +
+          '<div class="study-mode-card" onclick="beginPracticeSession(\'spelling\')">' +
+            '<div class="study-mode-emoji orange-bg">✍️</div>' +
+            '<div class="study-mode-card-title">拼写模式</div>' +
+            '<div class="study-mode-card-desc">看俄语，输入中文释义<br>系统自动判断对错</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function beginPracticeSession(type) {
+      studyType  = type;
+      studyQueue = buildStudyQueue(studyMode);
+      if (studyQueue.length === 0) { showToast('没有可练习的单词'); initStudyPage(); return; }
+      studyIndex   = 0;
+      sessionStats = { total: studyQueue.length, correct: 0, wrong: 0, reinserted: 0, startTime: Date.now() };
+      renderStudyCard();
+    }
+
+    function showNumberInputCustom(title, max, callback) {
+      var overlay = document.createElement('div');
+      overlay.className = 'number-input-overlay';
+      overlay.innerHTML =
+        '<div class="number-input-dialog">' +
+          '<h3>' + title + '</h3>' +
+          '<input type="number" min="1" max="' + max + '" value="20" id="practice-count-input" inputmode="numeric">' +
+          '<div style="font-size:12px;color:var(--text-secondary);text-align:center;margin-top:8px;">可选 1 ~ ' + max + '</div>' +
+          '<div class="number-input-btns">' +
+            '<button class="number-input-btn cancel" id="practice-count-cancel">取消</button>' +
+            '<button class="number-input-btn ok" id="practice-count-ok">确认</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+
+      var input = document.getElementById('practice-count-input');
+      input.focus(); input.select();
+
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) document.body.removeChild(overlay);
+      });
+      document.getElementById('practice-count-cancel').addEventListener('click', function() {
+        document.body.removeChild(overlay);
+      });
+      document.getElementById('practice-count-ok').addEventListener('click', function() {
+        var val = parseInt(input.value, 10);
+        if (isNaN(val) || val < 1) val = 1;
+        if (val > max) val = max;
+        document.body.removeChild(overlay);
+        callback(val);
+      });
+    }
+
+    /* ========================================================
+       学习页 — 渲染学习卡片
+    ======================================================== */
+    function renderStudyCard() {
+      if (studyIndex >= studyQueue.length) { renderFinishPage(); return; }
+      var container = document.getElementById('study-content');
+      var word      = studyQueue[studyIndex];
+      var progress  = studyIndex + 1;
+      var total     = studyQueue.length;
+      var pct       = Math.round(progress / total * 100);
+
+      if (studyType === 'flashcard') {
+        renderFlashcard(container, word, progress, total, pct);
+      } else {
+        renderSpelling(container, word, progress, total, pct);
+      }
+    }
+
+    /* ========================================================
+       闪卡模式
+    ======================================================== */
+    function renderFlashcard(container, word, progress, total, pct) {
+      var dotWord     = getWordWithDots(word);
+      var morphToggle = renderMorphToggle(word, false);
+
+      container.innerHTML =
+        '<div class="study-session-header">' +
+          '<span class="study-progress-text">' + progress + '/' + total + '</span>' +
+          '<button class="study-exit-btn" onclick="exitStudy()">退出</button>' +
+        '</div>' +
+        '<div class="study-progress-bar-wrap">' +
+          '<div class="study-progress-bar-fill" style="width:' + pct + '%"></div>' +
+        '</div>' +
+        '<div class="flashcard-container">' +
+          '<div class="flashcard" id="flashcard" onclick="flipCard()">' +
+            '<div class="flashcard-front">' +
+              '<div class="flashcard-word-row">' +
+                '<div class="flashcard-russian">' + escHtml(word.russian) + '</div>' +
+                speakBtnHtml(word.russian) +
+              '</div>' +
+              '<div class="flashcard-hint">点击卡片查看释义</div>' +
+            '</div>' +
+            '<div class="flashcard-back">' +
+              '<div class="flashcard-back-word-row">' +
+                '<div class="flashcard-back-russian">' + escHtml(dotWord) + '</div>' +
+                speakBtnHtml(word.russian) +
+              '</div>' +
+              '<div class="flashcard-back-chinese">' + escHtml(word.chinese) + '</div>' +
+              morphToggle +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rating-buttons" id="rating-buttons">' +
+          '<button class="rating-btn r1" onclick="rateFlashcard(1)">😣<span class="rating-label">忘了</span></button>' +
+          '<button class="rating-btn r2" onclick="rateFlashcard(2)">🤔<span class="rating-label">模糊</span></button>' +
+          '<button class="rating-btn r3" onclick="rateFlashcard(3)">😊<span class="rating-label">记得</span></button>' +
+          '<button class="rating-btn r4" onclick="rateFlashcard(4)">😎<span class="rating-label">简单</span></button>' +
+        '</div>';
+
+      requestAnimationFrame(adjustFlashcardHeight);
+      // 自动朗读（闪卡正面出现时）
+      autoSpeak(word.russian);
+    }
+
+    function adjustFlashcardHeight() {
+      var front = document.querySelector('.flashcard-front');
+      var back  = document.querySelector('.flashcard-back');
+      var card  = document.getElementById('flashcard');
+      if (!front || !back || !card) return;
+      var h = Math.max(front.scrollHeight, back.scrollHeight, 280);
+      card.style.height = h + 'px';
+      front.style.minHeight = h + 'px';
+      back.style.minHeight  = h + 'px';
+    }
+
+    function flipCard() {
+      var card = document.getElementById('flashcard');
+      if (!card || card.classList.contains('flipped')) return;
+      card.classList.add('flipped');
+      setTimeout(function() {
+        var btns = document.getElementById('rating-buttons');
+        if (btns) btns.classList.add('show');
+      }, 200);
+    }
+
+    function rateFlashcard(rating) {
+      var word = studyQueue[studyIndex];
+      addReviewLog(word.id, rating);
+      if (studyMode === 'normal') {
+        var fresh = getWordById(word.id);
+        if (fresh) { scheduleWord(fresh, rating); updateWord(fresh); }
+      }
+      if (rating >= 3) sessionStats.correct++;
+      else             sessionStats.wrong++;
+      if (rating <= 2) { reinsertWord(studyQueue, studyIndex, word); sessionStats.reinserted++; }
+      studyIndex++;
+      renderStudyCard();
+    }
+
+    /* ========================================================
+       拼写模式
+    ======================================================== */
+    function renderSpelling(container, word, progress, total, pct) {
+      container.innerHTML =
+        '<div class="study-session-header">' +
+          '<span class="study-progress-text">' + progress + '/' + total + '</span>' +
+          '<button class="study-exit-btn" onclick="exitStudy()">退出</button>' +
+        '</div>' +
+        '<div class="study-progress-bar-wrap">' +
+          '<div class="study-progress-bar-fill" style="width:' + pct + '%"></div>' +
+        '</div>' +
+        '<div class="spelling-area">' +
+          '<div class="spelling-word-row">' +
+            '<div class="spelling-russian">' + escHtml(word.russian) + '</div>' +
+            speakBtnHtml(word.russian) +
+          '</div>' +
+          '<div class="spelling-input-wrap">' +
+            '<input class="spelling-input" id="spelling-input" type="text" placeholder="输入中文释义（空白直接回车=不会）" autocomplete="off" autocapitalize="off">' +
+          '</div>' +
+          '<button class="spelling-submit-btn" onclick="submitSpelling()">确认</button>' +
+        '</div>';
+
+      requestAnimationFrame(function() {
+        var inp = document.getElementById('spelling-input');
+        if (inp) inp.focus();
+      });
+      var inp = document.getElementById('spelling-input');
+      if (inp) {
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') { e.preventDefault(); submitSpelling(); }
+        });
+      }
+      // 自动朗读（拼写模式显示新单词时）
+      autoSpeak(word.russian);
+    }
+
+    /** 提交拼写答案（支持空输入 → 直接判为答错） */
+    function submitSpelling() {
+      var input = document.getElementById('spelling-input');
+      if (!input) return;
+      var userAnswer = input.value.trim();
+      // 不拦截空输入：空输入 → isCorrect = false
+      var word      = studyQueue[studyIndex];
+      var isCorrect = userAnswer ? checkAnswer(userAnswer, word.chinese) : false;
+      var rating    = isCorrect ? 3 : 1;
+
+      addReviewLog(word.id, rating);
+      if (studyMode === 'normal') {
+        var fresh = getWordById(word.id);
+        if (fresh) { scheduleWord(fresh, rating); updateWord(fresh); }
+      }
+      if (isCorrect) sessionStats.correct++;
+      else           sessionStats.wrong++;
+      if (!isCorrect) { reinsertWord(studyQueue, studyIndex, word); sessionStats.reinserted++; }
+
+      renderSpellingResult(word, userAnswer, isCorrect);
+    }
+
+    /** 渲染拼写结果 */
+    function renderSpellingResult(word, userAnswer, isCorrect) {
+      var container = document.getElementById('study-content');
+      var progress  = studyIndex + 1;
+      var total     = studyQueue.length;
+      var pct       = Math.round(progress / total * 100);
+      var dotWord   = getWordWithDots(word);
+      var hasMorph  = word.morphology && word.morphology.parts && word.morphology.parts.length > 0;
+
+      // 用户答案展示：空输入显示"未作答"（灰色斜体）
+      var userAnswerHtml;
+      if (!userAnswer) {
+        userAnswerHtml = '<span class="value unanswered">未作答</span>';
+      } else {
+        userAnswerHtml = '<span class="value wrong-val">' + escHtml(userAnswer) + '</span>';
+      }
+
+      var resultHTML =
+        '<div class="study-session-header">' +
+          '<span class="study-progress-text">' + progress + '/' + total + '</span>' +
+          '<button class="study-exit-btn" onclick="exitStudy()">退出</button>' +
+        '</div>' +
+        '<div class="study-progress-bar-wrap">' +
+          '<div class="study-progress-bar-fill" style="width:' + pct + '%"></div>' +
+        '</div>' +
+        '<div class="spelling-result">';
+
+      resultHTML +=
+        '<div class="spelling-result-word-row">' +
+          '<div class="spelling-result-word">' + escHtml(hasMorph ? dotWord : word.russian) + '</div>' +
+          speakBtnHtml(word.russian) +
+        '</div>';
+
+      if (isCorrect) {
+        resultHTML +=
+          '<div class="spelling-result-icon">✅</div>' +
+          '<div class="spelling-result-label correct">正确！</div>' +
+          '<div style="font-size:20px;font-weight:600;margin-bottom:16px;">' + escHtml(word.chinese) + '</div>' +
+          (hasMorph ? renderMorphToggle(word, false) : '');
+      } else {
+        resultHTML +=
+          '<div class="spelling-result-icon">❌</div>' +
+          '<div class="spelling-result-label wrong">' + (userAnswer ? '错误' : '未作答') + '</div>' +
+          '<div class="spelling-answer-compare">' +
+            '<div class="spelling-answer-row">' +
+              '<span class="label">你的答案</span>' +
+              userAnswerHtml +
+            '</div>' +
+            '<div class="spelling-answer-row">' +
+              '<span class="label">正确答案</span>' +
+              '<span class="value correct-val">' + escHtml(word.chinese) + '</span>' +
+            '</div>' +
+          '</div>' +
+          (hasMorph ? renderMorphToggle(word, true) : '');
+      }
+
+      resultHTML +=
+          '<button class="spelling-next-btn" onclick="nextSpelling()">下一个 →</button>' +
+        '</div>';
+
+      container.innerHTML = resultHTML;
+    }
+
+    function nextSpelling() {
+      studyIndex++;
+      renderStudyCard();
+    }
+
+    /* ========================================================
+       学习完成页
+    ======================================================== */
+    function renderFinishPage() {
+      var container    = document.getElementById('study-content');
+      var duration     = formatDuration(Date.now() - sessionStats.startTime);
+      var totalAnswered = sessionStats.correct + sessionStats.wrong;
+      var rate         = totalAnswered > 0 ? Math.round(sessionStats.correct / totalAnswered * 100) : 0;
+
+      if (studyMode === 'normal') {
+        container.innerHTML =
+          '<div class="study-finish">' +
+            '<div class="study-finish-icon">🎉</div>' +
+            '<div class="study-finish-title">太棒了！</div>' +
+            '<div class="study-finish-stats">' +
+              '学习了 <span>' + sessionStats.total + '</span> 个单词<br>' +
+              (sessionStats.reinserted > 0 ? '额外复习 <span>' + sessionStats.reinserted + '</span> 次<br>' : '') +
+              '正确率 <span>' + rate + '%</span><br>' +
+              '用时 <span>' + duration + '</span>' +
+            '</div>' +
+            '<div class="study-finish-btns">' +
+              '<button class="study-finish-btn secondary" onclick="initStudyPage()">再来一轮</button>' +
+              '<button class="study-finish-btn primary" onclick="switchPage(\'home\')">返回首页</button>' +
+            '</div>' +
+          '</div>';
+      } else {
+        container.innerHTML =
+          '<div class="study-finish">' +
+            '<div class="study-finish-icon">🎉</div>' +
+            '<div class="study-finish-title">练习完成！</div>' +
+            '<div class="study-finish-stats">' +
+              '练习了 <span>' + sessionStats.total + '</span> 个单词<br>' +
+              '正确率 <span>' + rate + '%</span><br>' +
+              '用时 <span>' + duration + '</span>' +
+            '</div>' +
+            '<div class="study-finish-btns">' +
+              '<button class="study-finish-btn secondary" onclick="initStudyPage()">再练</button>' +
+              '<button class="study-finish-btn primary" onclick="switchPage(\'home\')">返回</button>' +
+            '</div>' +
+          '</div>';
+      }
+    }
+
+    function exitStudy() {
+      showConfirmDialog(
+        '退出学习',
+        '确定要退出当前学习吗？进度不会丢失。',
+        function() { initStudyPage(); },
+        '退出'
+      );
+    }
+
+    /* ========================================================
+       词库页 — 状态变量
+    ======================================================== */
+    var wbCurrentCategory = '';
+    var wbCurrentStatus   = -1;
+    var wbSearchText      = '';
+
+    function refreshWordList() {
+      renderCategoryTags();
+      renderStatusFilters();
+      renderWbWordList();
+    }
+
+    function renderCategoryTags() {
+      var cats      = getCategories();
+      var container = document.getElementById('wb-category-tags');
+      var html = '<span class="category-tag' + (wbCurrentCategory === '' ? ' active' : '') +
+        '" onclick="setWbCategory(\'\')">全部</span>';
+      cats.forEach(function(cat) {
+        html += '<span class="category-tag' + (wbCurrentCategory === cat ? ' active' : '') +
+          '" onclick="setWbCategory(\'' + escAttr(cat) + '\')">' + escHtml(cat) + '</span>';
+      });
+      container.innerHTML = html;
+    }
+
+    function setWbCategory(cat) {
+      wbCurrentCategory = cat;
+      renderCategoryTags();
+      renderWbWordList();
+    }
+
+    function renderStatusFilters() {
+      var container = document.getElementById('wb-status-filters');
+      var filters   = [
+        { val: -1, label: '全部' },
+        { val: 0,  label: '🆕 新词' },
+        { val: 1,  label: '🔬 学习中' },
+        { val: 2,  label: '✅ 已掌握' }
+      ];
+      var html = '';
+      filters.forEach(function(f) {
+        html += '<span class="status-filter' + (wbCurrentStatus === f.val ? ' active' : '') +
+          '" onclick="setWbStatus(' + f.val + ')">' + f.label + '</span>';
+      });
+      container.innerHTML = html;
+    }
+
+    function setWbStatus(val) {
+      wbCurrentStatus = val;
+      renderStatusFilters();
+      renderWbWordList();
+    }
+
+    function onWbSearch() {
+      var inp = document.getElementById('wb-search');
+      wbSearchText = inp ? inp.value : '';
+      var clearBtn = document.getElementById('wb-search-clear');
+      if (clearBtn) clearBtn.style.display = wbSearchText ? 'block' : 'none';
+      renderWbWordList();
+    }
+
+    function clearWbSearch() {
+      var inp = document.getElementById('wb-search');
+      if (inp) inp.value = '';
+      wbSearchText = '';
+      var clearBtn = document.getElementById('wb-search-clear');
+      if (clearBtn) clearBtn.style.display = 'none';
+      renderWbWordList();
+    }
+
+    function renderWbWordList() {
+      var words = getWords();
+      var filtered = words.filter(function(w) {
+        if (wbCurrentCategory !== '' && w.category !== wbCurrentCategory) return false;
+        if (wbCurrentStatus  !== -1  && w.type !== wbCurrentStatus)       return false;
+        if (wbSearchText) {
+          var q = wbSearchText.toLowerCase();
+          if (!w.russian.toLowerCase().includes(q) && !w.chinese.includes(wbSearchText)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('wb-stat-bar').textContent = '共 ' + filtered.length + ' 个单词（总 ' + words.length + '）';
+
+      var container = document.getElementById('wb-word-list');
+      if (filtered.length === 0) {
+        container.innerHTML =
+          '<div class="wb-empty">' +
+            '<div class="wb-empty-icon">📭</div>' +
+            '<div>没有符合条件的单词</div>' +
+          '</div>';
+        return;
+      }
+
+      filtered = filtered.slice().sort(function(a, b) { return b.created_at - a.created_at; });
+
+      var html = '';
+      filtered.forEach(function(w) {
+        var typeInfo = getWordTypeInfo(w.type);
+        var metaStr  = '复习次数:' + w.reps;
+        if (w.type !== 0 && w.interval > 0) {
+          var dueDate = new Date(w.due_date * 86400000);
+          var dueStr  = (dueDate.getMonth() + 1) + '月' + dueDate.getDate() + '日';
+          metaStr += ' | 间隔:' + w.interval + '天 | 下次:' + dueStr;
+        }
+        if (w.category) metaStr += ' | ' + escHtml(w.category);
+
+        html +=
+          '<div class="wb-word-card" onclick="openWordDetail(' + w.id + ')">' +
+            '<div class="wb-word-left">' +
+              '<div class="wb-word-russian">' + escHtml(w.russian) + '</div>' +
+              '<div class="wb-word-chinese">' + escHtml(w.chinese) + '</div>' +
+              '<div class="wb-word-meta">' + metaStr + '</div>' +
+            '</div>' +
+            '<div class="wb-word-right">' +
+              '<div class="wb-word-badge ' + typeInfo.cls + '">' + typeInfo.icon + ' ' + typeInfo.label + '</div>' +
+            '</div>' +
+          '</div>';
+      });
+      container.innerHTML = html;
+    }
+
+    function getWordTypeInfo(type) {
+      if (type === 0) return { label: '新词',   icon: '🆕', cls: 'wb-badge-new' };
+      if (type === 1) return { label: '学习中', icon: '🔬', cls: 'wb-badge-learn' };
+      return               { label: '已掌握', icon: '✅', cls: 'wb-badge-mastered' };
+    }
+
+    /* ========================================================
+       词库页 — 底部详情面板
+    ======================================================== */
+    function openWordDetail(wordId) {
+      closeWordDetail();
+      var word = getWordById(wordId);
+      if (!word) return;
+
+      var typeInfo  = getWordTypeInfo(word.type);
+      var metaLines = '';
+      metaLines += '<div>状态：' + typeInfo.icon + ' ' + typeInfo.label + '</div>';
+      metaLines += '<div>复习次数：' + word.reps + ' | 失误次数：' + word.lapses + '</div>';
+      if (word.interval > 0) {
+        var dueDate = new Date(word.due_date * 86400000);
+        var dueStr  = (dueDate.getMonth() + 1) + '月' + dueDate.getDate() + '日';
+        metaLines += '<div>间隔：' + word.interval + '天 | 下次复习：' + dueStr + '</div>';
+      }
+      metaLines += '<div>熟练度：' + Math.round(word.ease_factor / 10) + '%</div>';
+      if (word.category) metaLines += '<div>分类：' + escHtml(word.category) + '</div>';
+
+      var morphHtml = word.morphology ? renderMorphToggle(word, false) : '';
+
+      var overlay = document.createElement('div');
+      overlay.className = 'detail-overlay';
+      overlay.id = 'detail-overlay';
+      overlay.onclick = function(e) { if (e.target === overlay) closeWordDetail(); };
+
+      var panel = document.createElement('div');
+      panel.className = 'detail-panel';
+      panel.id = 'detail-panel';
+      panel.innerHTML =
+        '<div class="detail-handle"></div>' +
+        '<div class="detail-header">' +
+          '<div class="detail-russian-row">' +
+            '<div class="detail-russian">' + escHtml(word.russian) + '</div>' +
+            speakBtnHtml(word.russian, 'width:32px;height:32px;font-size:16px;') +
+          '</div>' +
+          '<button class="detail-close" onclick="closeWordDetail()">✕</button>' +
+        '</div>' +
+        '<div class="detail-chinese">' + escHtml(word.chinese) + '</div>' +
+        '<div class="detail-meta">' + metaLines + '</div>' +
+        (morphHtml ? '<div class="detail-morph-wrap">' + morphHtml + '</div>' : '') +
+        '<div class="detail-divider"></div>' +
+        '<div class="detail-actions">' +
+          '<button class="detail-action-btn detail-btn-edit"   onclick="openEditWord(' + wordId + ')">✏️ 编辑</button>' +
+          '<button class="detail-action-btn detail-btn-reset"  onclick="resetWordProgress(' + wordId + ')">🔄 重置</button>' +
+          '<button class="detail-action-btn detail-btn-delete" onclick="confirmDeleteWord(' + wordId + ')">🗑️ 删除</button>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+      document.body.appendChild(panel);
+    }
+
+    function closeWordDetail() {
+      var overlay = document.getElementById('detail-overlay');
+      var panel   = document.getElementById('detail-panel');
+      if (overlay) overlay.remove();
+      if (panel)   panel.remove();
+    }
+
+    /* ========================================================
+       词库页 — 编辑单词
+    ======================================================== */
+    function openEditWord(wordId) {
+      closeWordDetail();
+      var word = getWordById(wordId);
+      if (!word) return;
+
+      var cats = getCategories();
+      var catOptions = '<option value="">未分类</option>';
+      cats.forEach(function(c) {
+        catOptions += '<option value="' + escAttr(c) + '"' + (word.category === c ? ' selected' : '') + '>' + escHtml(c) + '</option>';
+      });
+
+      var morphText = morphologyToText(word.morphology);
+
+      var overlay = document.createElement('div');
+      overlay.className = 'edit-overlay';
+      overlay.id = 'edit-overlay';
+      overlay.innerHTML =
+        '<div class="edit-dialog">' +
+          '<h3>✏️ 编辑单词</h3>' +
+          '<div class="edit-field">' +
+            '<label>俄语</label>' +
+            '<input type="text" id="edit-russian" value="' + escAttr(word.russian) + '" autocapitalize="off" autocomplete="off">' +
+          '</div>' +
+          '<div class="edit-field">' +
+            '<label>中文释义</label>' +
+            '<input type="text" id="edit-chinese" value="' + escAttr(word.chinese) + '">' +
+          '</div>' +
+          '<div class="edit-field">' +
+            '<label>分类</label>' +
+            '<select id="edit-category">' + catOptions + '</select>' +
+          '</div>' +
+          '<div class="edit-field">' +
+            '<label>词根词缀分析（选填）</label>' +
+            '<div class="format-hint-toggle" onclick="toggleFormatHint(this)">▶ 查看格式说明</div>' +
+            '<div class="format-hint-content">' +
+              '<div class="format-hint-box">原型：читать\n拆解：\nчит- (读)\n-а- (连接音)\n-ть (动词不定式)\n记忆逻辑：чит联想"读"的动作</div>' +
+            '</div>' +
+            '<textarea id="edit-morph" rows="5" placeholder="原型：...\n拆解：\n词根（含义）\n记忆逻辑：...">' + escHtml(morphText) + '</textarea>' +
+          '</div>' +
+          '<div class="edit-btns">' +
+            '<button class="edit-btn cancel" onclick="closeEditWord()">取消</button>' +
+            '<button class="edit-btn save" onclick="saveEditWord(' + wordId + ')">保存</button>' +
+          '</div>' +
+        '</div>';
+
+      overlay.addEventListener('click', function(e) { if (e.target === overlay) closeEditWord(); });
+      document.body.appendChild(overlay);
+      requestAnimationFrame(function() {
+        var inp = document.getElementById('edit-russian');
+        if (inp) inp.focus();
+      });
+    }
+
+    function closeEditWord() {
+      var el = document.getElementById('edit-overlay');
+      if (el) el.remove();
+    }
+
+    function saveEditWord(wordId) {
+      var russian  = (document.getElementById('edit-russian')  || {}).value || '';
+      var chinese  = (document.getElementById('edit-chinese')  || {}).value || '';
+      var category = (document.getElementById('edit-category') || {}).value || '';
+      var morphRaw = (document.getElementById('edit-morph')    || {}).value || '';
+      russian = russian.trim(); chinese = chinese.trim();
+      if (!russian || !chinese) { showToast('俄语和中文不能为空'); return; }
+      var word = getWordById(wordId);
+      if (!word) return;
+      word.russian    = russian;
+      word.chinese    = chinese;
+      word.category   = category;
+      word.morphology = textToMorphology(morphRaw);
+      word.updated_at = Date.now();
+      updateWord(word);
+      closeEditWord();
+      showToast('保存成功');
+      renderWbWordList();
+    }
+
+    function resetWordProgress(wordId) {
+      closeWordDetail();
+      showConfirmDialog(
+        '重置进度',
+        '将该单词恢复为"新词"状态，学习记录保留。',
+        function() {
+          var word = getWordById(wordId);
+          if (!word) return;
+          word.type = 0; word.interval = 0; word.ease_factor = 2500;
+          word.due_date = 0; word.reps = 0; word.lapses = 0;
+          word.updated_at = Date.now();
+          updateWord(word);
+          showToast('已重置为新词');
+          renderWbWordList();
+        },
+        '重置', true
+      );
+    }
+
+    function confirmDeleteWord(wordId) {
+      closeWordDetail();
+      var word  = getWordById(wordId);
+      var label = word ? escHtml(word.russian) : wordId;
+      showConfirmDialog(
+        '删除单词',
+        '确定删除「' + label + '」？此操作不可撤销。',
+        function() {
+          deleteWord(wordId);
+          showToast('已删除');
+          renderWbWordList();
+          renderCategoryTags();
+        },
+        '删除', true
+      );
+    }
+
+    /* ========================================================
+       词库页 — 分类管理面板
+    ======================================================== */
+    function openCategoryManager() {
+      closeCategoryManager();
+      var overlay = document.createElement('div');
+      overlay.className = 'cat-mgr-overlay';
+      overlay.id = 'cat-mgr-overlay';
+      overlay.onclick = function(e) { if (e.target === overlay) closeCategoryManager(); };
+
+      var panel = document.createElement('div');
+      panel.className = 'cat-mgr-panel';
+      panel.id = 'cat-mgr-panel';
+      refreshCatMgrPanel(panel);
+
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+    }
+
+    function closeCategoryManager() {
+      var el = document.getElementById('cat-mgr-overlay');
+      if (el) el.remove();
+    }
+
+    function refreshCatMgrPanel(panel) {
+      var cats  = getCategories();
+      var words = getWords();
+
+      function countCat(cat) {
+        return words.filter(function(w) { return w.category === cat; }).length;
+      }
+
+      var listHtml = '';
+      if (cats.length === 0) {
+        listHtml = '<div style="padding:20px;text-align:center;color:var(--text-secondary);font-size:14px;">暂无分类，点击下方新建</div>';
+      } else {
+        cats.forEach(function(cat) {
+          listHtml +=
+            '<div class="cat-mgr-item">' +
+              '<span class="cat-mgr-item-name">' + escHtml(cat) + '</span>' +
+              '<span class="cat-mgr-item-count">' + countCat(cat) + ' 词</span>' +
+              '<div class="cat-mgr-item-btns">' +
+                '<button class="cat-mgr-btn edit" onclick="editCategory(\'' + escAttr(cat) + '\')">重命名</button>' +
+                '<button class="cat-mgr-btn del"  onclick="deleteCategory(\'' + escAttr(cat) + '\')">删除</button>' +
+              '</div>' +
+            '</div>';
+        });
+      }
+
+      panel.innerHTML =
+        '<div class="cat-mgr-header">' +
+          '<span class="cat-mgr-title">📂 分类管理</span>' +
+          '<button class="cat-mgr-close" onclick="closeCategoryManager()">✕</button>' +
+        '</div>' +
+        '<div class="cat-mgr-list">' + listHtml + '</div>' +
+        '<div class="cat-mgr-add-wrap">' +
+          '<button class="cat-mgr-add-btn" onclick="addNewCategory()">＋ 新建分类</button>' +
+        '</div>';
+    }
+
+    function addNewCategory() {
+      showTextInputDialog('新建分类', '请输入分类名称', '', function(name) {
+        name = name.trim();
+        if (!name) { showToast('名称不能为空'); return; }
+        var cats = getCategories();
+        if (cats.includes(name)) { showToast('分类已存在'); return; }
+        cats.push(name);
+        saveCategories(cats);
+        showToast('分类「' + name + '」已创建');
+        var panel = document.getElementById('cat-mgr-panel');
+        if (panel) refreshCatMgrPanel(panel);
+        renderCategoryTags();
+      });
+    }
+
+    function editCategory(oldName) {
+      showTextInputDialog('重命名分类', '请输入新名称', oldName, function(newName) {
+        newName = newName.trim();
+        if (!newName) { showToast('名称不能为空'); return; }
+        if (newName === oldName) return;
+        var cats = getCategories();
+        if (cats.includes(newName)) { showToast('分类已存在'); return; }
+        var idx = cats.indexOf(oldName);
+        if (idx === -1) return;
+        cats[idx] = newName;
+        saveCategories(cats);
+        var words = getWords();
+        words.forEach(function(w) { if (w.category === oldName) w.category = newName; });
+        saveWords(words);
+        if (wbCurrentCategory === oldName) wbCurrentCategory = newName;
+        showToast('已重命名为「' + newName + '」');
+        var panel = document.getElementById('cat-mgr-panel');
+        if (panel) refreshCatMgrPanel(panel);
+        renderCategoryTags();
+        renderWbWordList();
+      });
+    }
+
+    function deleteCategory(catName) {
+      showConfirmDialog(
+        '删除分类',
+        '分类「' + catName + '」将被删除，该分类下的单词将归入"全部"。',
+        function() {
+          var cats = getCategories().filter(function(c) { return c !== catName; });
+          saveCategories(cats);
+          var words = getWords();
+          words.forEach(function(w) { if (w.category === catName) w.category = ''; });
+          saveWords(words);
+          if (wbCurrentCategory === catName) wbCurrentCategory = '';
+          showToast('已删除分类「' + catName + '」');
+          var panel = document.getElementById('cat-mgr-panel');
+          if (panel) refreshCatMgrPanel(panel);
+          renderCategoryTags();
+          renderWbWordList();
+        },
+        '删除', true
+      );
+    }
+
+    /* ========================================================
+       词库页 — 悬浮"+"按钮
+    ======================================================== */
+    function onWbFab() {
+      openAddWordModal();
+    }
+
+    /* ========================================================
+       添加单词模态框（三Tab：逐个 / 批量 / 拍照）
+    ======================================================== */
+    var addModalCurrentTab = 'single';
+    var batchPreviewItems  = [];
+    var ocrParsedItems     = [];
+
+    function openAddWordModal() {
+      closeAddWordModal();
+      addModalCurrentTab = 'single';
+      batchPreviewItems  = [];
+      ocrParsedItems     = [];
+
+      var overlay = document.createElement('div');
+      overlay.className = 'add-modal-overlay';
+      overlay.id = 'add-modal-overlay';
+      overlay.onclick = function(e) { if (e.target === overlay) closeAddWordModal(); };
+
+      var panel = document.createElement('div');
+      panel.className = 'add-modal-panel';
+      panel.id = 'add-modal-panel';
+      panel.onclick = function(e) { e.stopPropagation(); };
+
+      panel.innerHTML =
+        '<div class="add-modal-header">' +
+          '<span class="add-modal-title">➕ 添加单词</span>' +
+          '<button class="add-modal-close" onclick="closeAddWordModal()">✕</button>' +
+        '</div>' +
+        '<div class="modal-tabs">' +
+          '<div class="modal-tab active" id="tab-btn-single" onclick="switchAddTab(\'single\')">逐个</div>' +
+          '<div class="modal-tab" id="tab-btn-batch" onclick="switchAddTab(\'batch\')">批量</div>' +
+          '<div class="modal-tab" id="tab-btn-ocr" onclick="switchAddTab(\'ocr\')">📷 拍照</div>' +
+        '</div>' +
+        '<div class="modal-tab-content" id="add-modal-tab-content"></div>';
+
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+      renderAddTabContent('single');
+    }
+
+    function closeAddWordModal() {
+      var el = document.getElementById('add-modal-overlay');
+      if (el) el.remove();
+    }
+
+    function switchAddTab(tab) {
+      addModalCurrentTab = tab;
+      ['single','batch','ocr'].forEach(function(t) {
+        var btn = document.getElementById('tab-btn-' + t);
+        if (btn) btn.classList.toggle('active', t === tab);
+      });
+      renderAddTabContent(tab);
+    }
+
+    function renderAddTabContent(tab) {
+      var container = document.getElementById('add-modal-tab-content');
+      if (!container) return;
+      if (tab === 'single')      renderSingleTab(container);
+      else if (tab === 'batch')  renderBatchTab(container);
+      else                       renderOcrTab(container);
+    }
+
+    /* -------- Tab1：逐个添加 -------- */
+    function renderSingleTab(container) {
+      var cats = getCategories();
+      var catOptions = '<option value="">未分类</option>';
+      cats.forEach(function(c) {
+        catOptions += '<option value="' + escAttr(c) + '">' + escHtml(c) + '</option>';
+      });
+
+      container.innerHTML =
+        '<div class="form-field">' +
+          '<label>俄语 *</label>' +
+          '<input type="text" id="single-russian" placeholder="例：привет" autocapitalize="off" autocomplete="off" autocorrect="off">' +
+        '</div>' +
+        '<div class="form-field">' +
+          '<label>中文释义 *</label>' +
+          '<input type="text" id="single-chinese" placeholder="例：你好">' +
+        '</div>' +
+        '<div class="form-field">' +
+          '<label>分类（选填）</label>' +
+          '<select id="single-category">' + catOptions + '</select>' +
+        '</div>' +
+        '<div class="form-field">' +
+          '<label>词根词缀分析（选填）</label>' +
+          '<div class="format-hint-toggle" onclick="toggleFormatHint(this)">▶ 查看格式说明</div>' +
+          '<div class="format-hint-content">' +
+            '<div class="format-hint-box">原型：читать\n拆解：\nчит- (读)\n-а- (连接音)\n-ть (动词不定式)\n记忆逻辑：чит联想"读"的动作</div>' +
+          '</div>' +
+          '<textarea id="single-morph" rows="4" placeholder="原型：...\n拆解：\n词根（含义）\n记忆逻辑：..."></textarea>' +
+        '</div>' +
+        '<label class="form-check">' +
+          '<input type="checkbox" id="single-continue" checked>' +
+          '<span>保存后继续添加</span>' +
+        '</label>' +
+        '<button class="modal-save-btn" onclick="saveSingleWord()">保存</button>';
+
+      requestAnimationFrame(function() {
+        var inp = document.getElementById('single-russian');
+        if (inp) inp.focus();
+      });
+    }
+
+    function saveSingleWord() {
+      var russian   = (document.getElementById('single-russian')  || {}).value || '';
+      var chinese   = (document.getElementById('single-chinese')  || {}).value || '';
+      var category  = (document.getElementById('single-category') || {}).value || '';
+      var morphRaw  = (document.getElementById('single-morph')    || {}).value || '';
+      var keepGoingEl = document.getElementById('single-continue');
+      var keepGoing = keepGoingEl ? keepGoingEl.checked : false;
+
+      russian = russian.trim(); chinese = chinese.trim();
+      if (!russian) { showToast('请输入俄语'); return; }
+      if (!chinese) { showToast('请输入中文释义'); return; }
+
+      var existing = getWords().find(function(w) {
+        return w.russian.toLowerCase() === russian.toLowerCase();
+      });
+      if (existing) {
+        showToast('「' + russian + '」已存在，跳过');
+      } else {
+        addWord(russian, chinese, category, textToMorphology(morphRaw));
+        showToast('已添加「' + russian + '」');
+        renderWbWordList();
+        refreshHomePage();
+      }
+
+      if (keepGoing) {
+        var r = document.getElementById('single-russian');
+        var c = document.getElementById('single-chinese');
+        var m = document.getElementById('single-morph');
+        if (r) { r.value = ''; r.focus(); }
+        if (c) c.value = '';
+        if (m) m.value = '';
+      } else {
+        closeAddWordModal();
+      }
+    }
+
+    /* -------- Tab2：批量添加 -------- */
+    function renderBatchTab(container) {
+      var cats = getCategories();
+      var catOptions = '<option value="">未分类</option>';
+      cats.forEach(function(c) {
+        catOptions += '<option value="' + escAttr(c) + '">' + escHtml(c) + '</option>';
+      });
+
+      container.innerHTML =
+        '<div class="format-hint-toggle" onclick="toggleFormatHint(this)">▶ 查看支持的格式</div>' +
+        '<div class="format-hint-content">' +
+          '<div class="format-hint-box">' +
+            '【简单格式（逐行）】\n привет, 你好\n спасибо, 谢谢\n\n' +
+            '【带编号】\n 1. привет, 你好\n 2. спасибо（谢谢）\n\n' +
+            '【带词根（空行分隔块）】\n читать, 读\n 原型：читать\n 拆解：\n чит- (读)\n 记忆逻辑：联想读书' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-field">' +
+          '<label>粘贴单词列表</label>' +
+          '<textarea id="batch-text" rows="7" placeholder="支持多种格式，用逗号/制表符分隔俄中，空行分隔带词根块..." oninput="onBatchTextChange()"></textarea>' +
+        '</div>' +
+        '<div class="form-field">' +
+          '<label>分类（选填）</label>' +
+          '<select id="batch-category">' + catOptions + '</select>' +
+        '</div>' +
+        '<div class="batch-preview" id="batch-preview-area"></div>' +
+        '<button class="modal-save-btn" id="batch-import-btn" onclick="importBatchWords()" style="margin-top:12px;">导入</button>';
+    }
+
+    function onBatchTextChange() {
+      var text = (document.getElementById('batch-text') || {}).value || '';
+      batchPreviewItems = parseBatchImport(text);
+      renderBatchPreview();
+    }
+
+    function renderBatchPreview() {
+      var area = document.getElementById('batch-preview-area');
+      if (!area) return;
+      if (batchPreviewItems.length === 0) { area.innerHTML = ''; return; }
+
+      var existingRussian = getWords().map(function(w) { return w.russian.toLowerCase(); });
+      var html = '<div class="batch-preview-title">预览（' + batchPreviewItems.length + ' 个）</div>';
+      batchPreviewItems.forEach(function(item, idx) {
+        var isDup     = existingRussian.includes(item.russian.toLowerCase());
+        var badgeCls  = isDup ? 'dup' : '';
+        var badgeText = isDup ? '已存在' : '新增';
+        if (isDup) item.selected = false;
+        html +=
+          '<div class="batch-preview-item">' +
+            '<input type="checkbox" class="batch-preview-check" id="batch-check-' + idx + '" ' +
+              (item.selected ? 'checked' : '') + ' onchange="batchPreviewItems[' + idx + '].selected=this.checked">' +
+            '<div class="batch-preview-text">' +
+              '<div class="batch-preview-russian">' + escHtml(item.russian) + '</div>' +
+              '<div class="batch-preview-chinese">' + escHtml(item.chinese) + (item.morphology ? ' 📖' : '') + '</div>' +
+            '</div>' +
+            '<span class="batch-preview-badge ' + badgeCls + '">' + badgeText + '</span>' +
+          '</div>';
+      });
+      area.innerHTML = html;
+    }
+
+    function importBatchWords() {
+      var category  = (document.getElementById('batch-category') || {}).value || '';
+      var toImport  = batchPreviewItems.filter(function(item) { return item.selected && item.valid; });
+      if (toImport.length === 0) { showToast('没有可导入的单词'); return; }
+      toImport.forEach(function(item) {
+        addWord(item.russian, item.chinese, category, item.morphology || null);
+      });
+      showToast('已导入 ' + toImport.length + ' 个单词 ✅');
+      renderWbWordList();
+      refreshHomePage();
+      closeAddWordModal();
+    }
+
+    /* -------- 批量导入解析器 -------- */
+    function parseBatchImport(text) {
+      var blocks  = text.split(/\n\s*\n/).filter(function(b) { return b.trim(); });
+      var results = [];
+
+      blocks.forEach(function(block) {
+        var lines = block.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l; });
+        if (!lines.length) return;
+
+        var russian, chinese;
+        var np = lines[0].match(/^\d+[.)]\s*(.+?)\s*[（(](.+?)[）)]\s*$/);
+        if (np) {
+          russian = np[1].trim(); chinese = np[2].trim();
+        } else {
+          var cm = lines[0].match(/^(?:\d+[.)]\s*)?(.+?)[,，\t]\s*(.+)$/);
+          if (!cm) return;
+          russian = cm[1].trim(); chinese = cm[2].trim();
+        }
+
+        var morphology = null;
+        if (lines.length > 1) {
+          var proto = '', parts = [], mem = '', inP = false;
+          for (var i = 1; i < lines.length; i++) {
+            var l = lines[i];
+            if (/^原型[：:]/.test(l))         { proto = l.replace(/^原型[：:]/, '').trim(); inP = false; }
+            else if (/^拆解[：:]/.test(l))    { inP = true; }
+            else if (/^记忆逻辑[：:]/.test(l)){ mem = l.replace(/^记忆逻辑[：:]/, '').trim(); inP = false; }
+            else if (inP || /^[а-яёА-ЯЁ\-]/.test(l)) {
+              var m = l.match(/^([а-яёА-ЯЁ\-]+)\s*[（(](.+?)[）)]/);
+              if (m) { parts.push({ part: m[1].trim(), desc: m[2].trim() }); inP = true; }
+            }
+          }
+          if (proto || parts.length || mem) morphology = { prototype: proto, parts: parts, memory: mem };
+        }
+        results.push({ russian: russian, chinese: chinese, morphology: morphology, valid: true, selected: true });
+      });
+
+      if (results.length === 0) {
+        text.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l; }).forEach(function(line) {
+          var m = line.match(/^(?:\d+[.)]\s*)?(.+?)[,，\t]\s*(.+)$/);
+          if (m) results.push({ russian: m[1].trim(), chinese: m[2].trim(), morphology: null, valid: true, selected: true });
+        });
+      }
+      return results;
+    }
+
+    /* -------- Tab3：拍照 OCR -------- */
+    function renderOcrTab(container) {
+      var cats = getCategories();
+      var catOptions = '<option value="">未分类</option>';
+      cats.forEach(function(c) {
+        catOptions += '<option value="' + escAttr(c) + '">' + escHtml(c) + '</option>';
+      });
+
+      container.innerHTML =
+        '<div class="ocr-upload-area" onclick="triggerOcrFileInput()">' +
+          '<div class="ocr-upload-icon">📷</div>' +
+          '<div class="ocr-upload-text">点击选择图片</div>' +
+          '<div class="ocr-upload-sub">支持 JPG / PNG，自动识别俄语+中文</div>' +
+        '</div>' +
+        '<input type="file" id="ocr-file-input" accept="image/*" style="display:none" onchange="handleOcrFile(this)">' +
+        '<div id="ocr-result-area"></div>' +
+        '<div class="form-field" id="ocr-category-wrap" style="display:none">' +
+          '<label>分类（选填）</label>' +
+          '<select id="ocr-category">' + catOptions + '</select>' +
+        '</div>' +
+        '<button class="modal-save-btn" id="ocr-import-btn" onclick="importOcrWords()" style="display:none">导入识别结果</button>';
+    }
+
+    function triggerOcrFileInput() {
+      var inp = document.getElementById('ocr-file-input');
+      if (inp) inp.click();
+    }
+
+    function handleOcrFile(input) {
+      var file = input.files[0];
+      if (!file) return;
+      var resultArea = document.getElementById('ocr-result-area');
+      if (!resultArea) return;
+
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        resultArea.innerHTML =
+          '<img class="ocr-preview-img" src="' + e.target.result + '" alt="预览">' +
+          '<div class="ocr-progress" id="ocr-progress">' +
+            '<div>正在识别中，请稍候...</div>' +
+            '<div class="ocr-progress-bar-wrap">' +
+              '<div class="ocr-progress-bar-fill" id="ocr-progress-bar"></div>' +
+            '</div>' +
+            '<div id="ocr-progress-text">0%</div>' +
+          '</div>';
+
+        recognizeImage(file, function(progress) {
+          var bar = document.getElementById('ocr-progress-bar');
+          var txt = document.getElementById('ocr-progress-text');
+          if (bar) bar.style.width = Math.round(progress * 100) + '%';
+          if (txt) txt.textContent = Math.round(progress * 100) + '%';
+        }).then(function(text) {
+          ocrParsedItems = parseOcrResult(text);
+          renderOcrPreview(resultArea, e.target.result);
+        }).catch(function(err) {
+          console.error('OCR error:', err);
+          if (resultArea) resultArea.innerHTML = '<div style="text-align:center;padding:20px;color:var(--red);">识别失败，请重试</div>';
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function recognizeImage(file, onProgress) {
+      try {
+        var worker = await Tesseract.createWorker('rus+chi_sim', 1, {
+          logger: function(m) {
+            if (m.status === 'recognizing text' && onProgress) onProgress(m.progress || 0);
+          }
+        });
+        var result = await worker.recognize(file);
+        await worker.terminate();
+        return result.data.text;
+      } catch(e) {
+        try {
+          var worker2 = await Tesseract.createWorker('rus', 1, {
+            logger: function(m) {
+              if (m.status === 'recognizing text' && onProgress) onProgress(m.progress || 0);
+            }
+          });
+          var result2 = await worker2.recognize(file);
+          await worker2.terminate();
+          return result2.data.text;
+        } catch(e2) { throw e2; }
+      }
+    }
+
+    function parseOcrResult(text) {
+      var lines = text.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l; });
+      var pairs = [];
+      for (var i = 0; i < lines.length; i++) {
+        var rMatch = lines[i].match(/[а-яёА-ЯЁ]+(?:[\s\-][а-яёА-ЯЁ]+)*/);
+        var cMatch = lines[i].match(/[\u4e00-\u9fff]+(?:[\s,，、;；/]\s*[\u4e00-\u9fff]+)*/);
+        var rus = rMatch ? rMatch[0].trim() : null;
+        var chn = cMatch ? cMatch[0].trim() : null;
+        if (rus && chn) {
+          pairs.push({ russian: rus, chinese: chn, morphology: null, valid: true, selected: true });
+        } else if (rus && !chn && i + 1 < lines.length) {
+          var nc = lines[i + 1].match(/[\u4e00-\u9fff]+/);
+          if (nc) { pairs.push({ russian: rus, chinese: nc[0].trim(), morphology: null, valid: true, selected: true }); i++; continue; }
+          pairs.push({ russian: rus, chinese: '???', morphology: null, valid: false, selected: false });
+        }
+      }
+      return pairs;
+    }
+
+    function renderOcrPreview(resultArea, imgSrc) {
+      var progEl = document.getElementById('ocr-progress');
+      if (progEl) progEl.remove();
+
+      if (ocrParsedItems.length === 0) {
+        var existingImg = resultArea.querySelector('img');
+        if (existingImg) existingImg.insertAdjacentHTML('afterend',
+          '<div class="batch-preview-empty">未识别到有效单词对<br><small>请确保图片清晰且包含俄语+中文</small></div>');
+        return;
+      }
+
+      var existingRussian = getWords().map(function(w) { return w.russian.toLowerCase(); });
+      var html = '<div class="batch-preview-title">识别结果（' + ocrParsedItems.length + ' 个）</div>';
+      ocrParsedItems.forEach(function(item, idx) {
+        var isDup     = existingRussian.includes(item.russian.toLowerCase());
+        if (isDup) item.selected = false;
+        var badgeCls  = !item.valid ? 'dup' : (isDup ? 'dup' : '');
+        var badgeText = !item.valid ? '需修正' : (isDup ? '已存在' : '新增');
+        html +=
+          '<div class="batch-preview-item">' +
+            '<input type="checkbox" class="batch-preview-check" id="ocr-check-' + idx + '" ' +
+              (item.selected ? 'checked' : '') + ' ' +
+              (!item.valid ? 'disabled' : '') +
+              ' onchange="ocrParsedItems[' + idx + '].selected=this.checked">' +
+            '<div class="batch-preview-text">' +
+              '<div class="batch-preview-russian">' + escHtml(item.russian) + '</div>' +
+              '<div class="batch-preview-chinese">' + escHtml(item.chinese) + '</div>' +
+            '</div>' +
+            '<span class="batch-preview-badge ' + badgeCls + '">' + badgeText + '</span>' +
+          '</div>';
+      });
+
+      var img = resultArea.querySelector('img');
+      if (img) img.insertAdjacentHTML('afterend', '<div class="batch-preview">' + html + '</div>');
+      else resultArea.innerHTML += '<div class="batch-preview">' + html + '</div>';
+
+      var catWrap  = document.getElementById('ocr-category-wrap');
+      var importBtn = document.getElementById('ocr-import-btn');
+      if (catWrap)  catWrap.style.display  = 'block';
+      if (importBtn) importBtn.style.display = 'block';
+    }
+
+    function importOcrWords() {
+      var category = (document.getElementById('ocr-category') || {}).value || '';
+      var toImport = ocrParsedItems.filter(function(item) { return item.selected && item.valid && item.chinese !== '???'; });
+      if (toImport.length === 0) { showToast('没有可导入的单词'); return; }
+      toImport.forEach(function(item) { addWord(item.russian, item.chinese, category, null); });
+      showToast('已导入 ' + toImport.length + ' 个单词 ✅');
+      renderWbWordList();
+      refreshHomePage();
+      closeAddWordModal();
+    }
+
+    /* ========================================================
+       词根文本 ↔ 对象 互转
+    ======================================================== */
+    function morphologyToText(m) {
+      if (!m) return '';
+      var lines = [];
+      if (m.prototype) lines.push('原型：' + m.prototype);
+      if (m.parts && m.parts.length) {
+        lines.push('拆解：');
+        m.parts.forEach(function(p) { lines.push(p.part + ' (' + p.desc + ')'); });
+      }
+      if (m.memory) lines.push('记忆逻辑：' + m.memory);
+      return lines.join('\n');
+    }
+
+    function textToMorphology(text) {
+      text = text.trim();
+      if (!text) return null;
+      var lines = text.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l; });
+      var proto = '', parts = [], mem = '', inP = false;
+      lines.forEach(function(l) {
+        if (/^原型[：:]/.test(l))          { proto = l.replace(/^原型[：:]/, '').trim(); inP = false; }
+        else if (/^拆解[：:]/.test(l))     { inP = true; }
+        else if (/^记忆逻辑[：:]/.test(l)) { mem = l.replace(/^记忆逻辑[：:]/, '').trim(); inP = false; }
+        else if (inP) {
+          var m = l.match(/^([^\s（(]+)\s*[（(](.+?)[）)]/);
+          if (m) parts.push({ part: m[1].trim(), desc: m[2].trim() });
+          else {
+            var sm = l.match(/^([^\s]+)\s+(.+)$/);
+            if (sm) parts.push({ part: sm[1].trim(), desc: sm[2].trim() });
+          }
+        }
+      });
+      if (!proto && !parts.length && !mem) return null;
+      return { prototype: proto, parts: parts, memory: mem };
+    }
+
+    /* ========================================================
+       格式说明折叠
+    ======================================================== */
+    function toggleFormatHint(el) {
+      var content = el.nextElementSibling;
+      if (!content) return;
+      content.classList.toggle('open');
+      el.textContent = content.classList.contains('open') ? '▼ 收起格式说明' : '▶ 查看格式说明';
+    }
+
+    /* ========================================================
+       通用文本输入弹窗
+    ======================================================== */
+    function showTextInputDialog(title, placeholder, defaultVal, callback) {
+      var old = document.getElementById('text-input-overlay');
+      if (old) old.remove();
+
+      var overlay = document.createElement('div');
+      overlay.className = 'edit-overlay';
+      overlay.id = 'text-input-overlay';
+      overlay.innerHTML =
+        '<div class="edit-dialog">' +
+          '<h3>' + title + '</h3>' +
+          '<div class="edit-field">' +
+            '<input type="text" id="text-input-field" placeholder="' + escAttr(placeholder) + '" value="' + escAttr(defaultVal) + '" autocomplete="off">' +
+          '</div>' +
+          '<div class="edit-btns">' +
+            '<button class="edit-btn cancel" id="text-input-cancel">取消</button>' +
+            '<button class="edit-btn save" id="text-input-ok">确认</button>' +
+          '</div>' +
+        '</div>';
+
+      overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+      document.body.appendChild(overlay);
+
+      var inp = document.getElementById('text-input-field');
+      requestAnimationFrame(function() { if (inp) { inp.focus(); inp.select(); } });
+
+      document.getElementById('text-input-cancel').onclick = function() { overlay.remove(); };
+      document.getElementById('text-input-ok').onclick = function() {
+        var val = inp ? inp.value : '';
+        overlay.remove();
+        callback(val);
+      };
+      if (inp) {
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') { e.preventDefault(); var val = inp.value; overlay.remove(); callback(val); }
+        });
+      }
+    }
+
+    /* ========================================================
+       工具函数：HTML 转义
+    ======================================================== */
+    function escHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function escAttr(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* ========================================================
+       设置页逻辑
+    ======================================================== */
+    function refreshSettingsPage() {
+      var s     = getSettings();
+      var words = getWords();
+      document.getElementById('settings-new-limit').textContent    = s.daily_new_limit    || 20;
+      document.getElementById('settings-review-limit').textContent = s.daily_review_limit || 200;
+
+      var darkToggle = document.getElementById('dark-mode-toggle');
+      if (s.dark_mode) darkToggle.classList.add('active');
+      else darkToggle.classList.remove('active');
+
+      var speakToggle = document.getElementById('auto-speak-toggle');
+      if (s.auto_speak !== false) speakToggle.classList.add('active');
+      else speakToggle.classList.remove('active');
+
+      document.getElementById('settings-total-info').textContent = '总词汇：' + words.length + ' 个';
+    }
+
+    /** 切换自动朗读 */
+    function toggleAutoSpeak() {
+      var s = getSettings();
+      s.auto_speak = (s.auto_speak === false) ? true : false;
+      saveSettings(s);
+      refreshSettingsPage();
+      showToast(s.auto_speak ? '自动朗读已开启' : '自动朗读已关闭');
+    }
+
+    /** 数字输入弹窗（设置页用） */
+    function showNumberInput(title, settingKey, min) {
+      var s          = getSettings();
+      var currentVal = s[settingKey] || 0;
+      var overlay    = document.createElement('div');
+      overlay.className = 'number-input-overlay';
+      overlay.innerHTML =
+        '<div class="number-input-dialog">' +
+          '<h3>' + title + '</h3>' +
+          '<input type="number" min="' + min + '" value="' + currentVal + '" id="number-input-field" inputmode="numeric">' +
+          '<div class="number-input-btns">' +
+            '<button class="number-input-btn cancel" id="number-input-cancel">取消</button>' +
+            '<button class="number-input-btn ok" id="number-input-ok">确认</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+
+      var input = document.getElementById('number-input-field');
+      input.focus(); input.select();
+
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) document.body.removeChild(overlay);
+      });
+      document.getElementById('number-input-cancel').addEventListener('click', function() {
+        document.body.removeChild(overlay);
+      });
+      document.getElementById('number-input-ok').addEventListener('click', function() {
+        var val = parseInt(input.value, 10);
+        if (isNaN(val) || val < min) val = min;
+        var settings = getSettings();
+        settings[settingKey] = val;
+        saveSettings(settings);
+        refreshSettingsPage();
+        document.body.removeChild(overlay);
+        showToast(title + ' 已设为 ' + val);
+      });
+    }
+
+    /** 切换深色模式 */
+    function toggleDarkMode() {
+      var s = getSettings();
+      s.dark_mode = !s.dark_mode;
+      saveSettings(s);
+      if (s.dark_mode) document.documentElement.setAttribute('data-theme', 'dark');
+      else             document.documentElement.removeAttribute('data-theme');
+      document.getElementById('meta-theme-color').setAttribute('content', s.dark_mode ? '#0D1117' : '#4A90D9');
+      refreshSettingsPage();
+    }
+
+    /* ========================================================
+       JSON 导出
+    ======================================================== */
+    function exportData() {
+      try {
+        var data = {
+          app: 'WordCard_RU',
+          version: '1.0.0',
+          exported_at: new Date().toISOString(),
+          words:       getWords(),
+          categories:  getCategories(),
+          review_logs: getReviewLogs(),
+          settings:    getSettings(),
+          streak:      getStreak()
+        };
+        var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        var a    = document.createElement('a');
+        a.href   = URL.createObjectURL(blob);
+        var n    = new Date();
+        a.download = 'wordcard_ru_' +
+          n.getFullYear() +
+          String(n.getMonth() + 1).padStart(2, '0') +
+          String(n.getDate()).padStart(2, '0') + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+        showToast('导出成功 ✅');
+      } catch(e) {
+        showToast('导出失败：' + e.message);
+      }
+    }
+
+    /* ========================================================
+       JSON 导入
+    ======================================================== */
+    function importData() {
+      var inp = document.getElementById('import-json-input');
+      if (inp) { inp.value = ''; inp.click(); }
+    }
+
+    function handleImportFile(input) {
+      var file = input.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var data;
+        try {
+          data = JSON.parse(e.target.result);
+        } catch(err) {
+          showToast('文件格式错误，请选择有效的 JSON 文件');
+          return;
+        }
+        if (data.app !== 'WordCard_RU' || !Array.isArray(data.words)) {
+          showToast('文件不是本应用的导出数据');
+          return;
+        }
+        showImportPreview(data);
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    var importMergeMode = 'skip';
+
+    function showImportPreview(data) {
+      var existingWords    = getWords();
+      var existingRussians = existingWords.map(function(w) { return w.russian.toLowerCase(); });
+      var newCount   = 0;
+      var dupCount   = 0;
+
+      data.words.forEach(function(w) {
+        if (existingRussians.includes(w.russian.toLowerCase())) dupCount++;
+        else newCount++;
+      });
+
+      var incomingCats = Array.isArray(data.categories) ? data.categories : [];
+      var existingCats = getCategories();
+      var newCatCount  = incomingCats.filter(function(c) { return !existingCats.includes(c); }).length;
+
+      importMergeMode = 'skip';
+
+      var old = document.getElementById('import-preview-overlay');
+      if (old) old.remove();
+
+      var overlay = document.createElement('div');
+      overlay.className = 'import-preview-overlay';
+      overlay.id = 'import-preview-overlay';
+      overlay.onclick = function(e) { if (e.target === overlay) overlay.remove(); };
+
+      overlay.innerHTML =
+        '<div class="import-preview-dialog">' +
+          '<div class="import-preview-header">' +
+            '<h3>📥 导入数据预览</h3>' +
+            '<div class="import-preview-stats">' +
+              '共 <strong>' + data.words.length + '</strong> 个单词<br>' +
+              '新增：<strong style="color:var(--green)">' + newCount + '</strong> 个 &nbsp; ' +
+              '已存在：<strong style="color:var(--orange)">' + dupCount + '</strong> 个<br>' +
+              '新分类：<strong>' + newCatCount + '</strong> 个' +
+            '</div>' +
+          '</div>' +
+          '<div class="import-preview-body">' +
+            (dupCount > 0 ?
+              '<div class="import-mode-row">' +
+                '<span class="import-mode-label">重复单词处理</span>' +
+                '<div class="import-mode-toggle">' +
+                  '<button class="import-mode-btn active" id="import-mode-skip" onclick="setImportMode(\'skip\')">跳过</button>' +
+                  '<button class="import-mode-btn" id="import-mode-overwrite" onclick="setImportMode(\'overwrite\')">覆盖</button>' +
+                '</div>' +
+              '</div>'
+              : '<div style="font-size:13px;color:var(--text-secondary);">所有单词均为新增，导入后不会影响现有数据。</div>'
+            ) +
+            '<div style="margin-top:8px;font-size:12px;color:var(--text-secondary);">导入前将自动备份当前数据。</div>' +
+          '</div>' +
+          '<div class="import-preview-footer">' +
+            '<button class="import-preview-btn cancel" onclick="document.getElementById(\'import-preview-overlay\').remove()">取消</button>' +
+            '<button class="import-preview-btn ok">开始导入</button>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(overlay);
+
+      overlay.querySelector('.import-preview-btn.ok').onclick = function() {
+        overlay.remove();
+        doImport(data);
+      };
+    }
+
+    function setImportMode(mode) {
+      importMergeMode = mode;
+      var skipBtn      = document.getElementById('import-mode-skip');
+      var overwriteBtn = document.getElementById('import-mode-overwrite');
+      if (skipBtn)      skipBtn.classList.toggle('active', mode === 'skip');
+      if (overwriteBtn) overwriteBtn.classList.toggle('active', mode === 'overwrite');
+    }
+
+    function doImport(data) {
+      try {
+        var backup = {
+          words:       getWords(),
+          categories:  getCategories(),
+          review_logs: getReviewLogs(),
+          settings:    getSettings(),
+          streak:      getStreak(),
+          backed_up_at: new Date().toISOString()
+        };
+        localStorage.setItem('backup', JSON.stringify(backup));
+      } catch(e) {}
+
+      var existingWords    = getWords();
+      var existingRussians = {};
+      existingWords.forEach(function(w) { existingRussians[w.russian.toLowerCase()] = true; });
+
+      var added = 0, skipped = 0, overwritten = 0;
+
+      (data.words || []).forEach(function(incoming) {
+        if (!incoming.russian || !incoming.chinese) return;
+        var key = incoming.russian.toLowerCase();
+        if (existingRussians[key]) {
+          if (importMergeMode === 'overwrite') {
+            var idx = existingWords.findIndex(function(w) { return w.russian.toLowerCase() === key; });
+            if (idx !== -1) { existingWords[idx] = incoming; overwritten++; }
+          } else {
+            skipped++;
+          }
+        } else {
+          existingWords.push(incoming);
+          existingRussians[key] = true;
+          added++;
+        }
+      });
+      saveWords(existingWords);
+
+      var existingCats = getCategories();
+      (data.categories || []).forEach(function(cat) {
+        if (cat && !existingCats.includes(cat)) existingCats.push(cat);
+      });
+      saveCategories(existingCats);
+
+      if (Array.isArray(data.review_logs) && data.review_logs.length > 0) {
+        var existingLogs = getReviewLogs();
+        var existingLogTs = new Set(existingLogs.map(function(l) { return l.timestamp + '_' + l.word_id; }));
+        var newLogs = data.review_logs.filter(function(l) {
+          return !existingLogTs.has(l.timestamp + '_' + l.word_id);
+        });
+        saveReviewLogs(existingLogs.concat(newLogs));
+      }
+
+      var msg = '导入完成：新增 ' + added + ' 个';
+      if (overwritten > 0) msg += '，覆盖 ' + overwritten + ' 个';
+      if (skipped > 0)     msg += '，跳过 ' + skipped + ' 个';
+      showToast(msg);
+
+      refreshHomePage();
+      if (document.getElementById('page-wordbook').style.display !== 'none') refreshWordList();
+      if (document.getElementById('page-settings').style.display !== 'none') refreshSettingsPage();
+    }
+
+    /* ========================================================
+       重置学习进度
+    ======================================================== */
+    function confirmResetProgress() {
+      showConfirmDialog(
+        '重置学习进度',
+        '将保留所有单词，但重置学习状态、复习记录和连续天数。此操作不可撤销。',
+        function() {
+          var words = getWords();
+          var now   = Date.now();
+          words.forEach(function(w) {
+            w.type = 0; w.interval = 0; w.ease_factor = 2500;
+            w.due_date = 0; w.reps = 0; w.lapses = 0;
+            w.updated_at = now;
+          });
+          saveWords(words);
+          saveReviewLogs([]);
+          saveStreak({ last_study_date: 0, count: 0 });
+          showToast('学习进度已重置');
+          refreshSettingsPage();
+          refreshHomePage();
+        },
+        '重置', true
+      );
+    }
+
+    /* ========================================================
+       清空所有数据
+    ======================================================== */
+    function confirmClearAll() {
+      showConfirmDialog(
+        '清空所有数据',
+        '将删除所有单词、分类、学习记录和设置。此操作不可恢复！',
+        function() {
+          ['words','categories','review_logs','settings','streak','backup'].forEach(function(k) {
+            localStorage.removeItem(k);
+          });
+          initData();
+          wbCurrentCategory = '';
+          wbCurrentStatus   = -1;
+          wbSearchText      = '';
+          showToast('所有数据已清空');
+          refreshSettingsPage();
+          refreshHomePage();
+        },
+        '清空', true
+      );
+    }
+
+    /* ========================================================
+       确认对话框（z-index 300/301）
+    ======================================================== */
+    function showConfirmDialog(title, message, onConfirm, confirmText, isDanger) {
+      confirmText = confirmText || '确认';
+      isDanger    = isDanger    || false;
+      var overlay = document.createElement('div');
+      overlay.className = 'confirm-overlay';
+      overlay.innerHTML =
+        '<div class="confirm-dialog">' +
+          '<h3>' + title + '</h3>' +
+          '<p>' + message + '</p>' +
+          '<div class="confirm-btns">' +
+            '<button class="confirm-btn cancel" id="confirm-cancel-btn">取消</button>' +
+            '<button class="confirm-btn ' + (isDanger ? 'danger' : 'ok') + '" id="confirm-ok-btn">' + confirmText + '</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) document.body.removeChild(overlay);
+      });
+      document.getElementById('confirm-cancel-btn').addEventListener('click', function() {
+        document.body.removeChild(overlay);
+      });
+      document.getElementById('confirm-ok-btn').addEventListener('click', function() {
+        if (onConfirm) onConfirm();
+        document.body.removeChild(overlay);
+      });
+    }
+
+    /* ========================================================
+       Toast 提示（z-index 400）
+    ======================================================== */
+    function showToast(msg) {
+      var old = document.querySelector('.toast');
+      if (old) old.remove();
+      var toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = msg;
+      document.body.appendChild(toast);
+      requestAnimationFrame(function() { toast.classList.add('show'); });
+      setTimeout(function() {
+        toast.classList.remove('show');
+        setTimeout(function() { if (toast.parentNode) toast.remove(); }, 350);
+      }, 2000);
+    }
+
+    /* ========================================================
+       DOMContentLoaded 入口
+    ======================================================== */
+    document.addEventListener('DOMContentLoaded', function() {
+      initData();
+      registerPWA();
+      switchPage('home');
+    });
+  </script>
+</body>
+</html>
